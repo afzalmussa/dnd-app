@@ -11,8 +11,9 @@ import {
 } from '../../../shared/rules/levelUp'
 import type { Ability } from '../../../shared/schema/character'
 import type { CharacterFile } from '../../../shared/schema/character'
+import { typedRoll } from '../../../shared/rules/typedRoll'
+import { NumberInput } from '../common/Inputs'
 import { useRulesData } from '../rulesData'
-import { RollBox } from '../common/RollBox'
 import { useSheet } from '../SheetContext'
 
 const STEPS = ['Class', 'Hit points', 'What you gain', 'Your choices', 'Review']
@@ -50,6 +51,7 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
   const { data, error } = useRulesData()
   const [step, setStep] = useState(0)
   const [classId, setClassId] = useState('')
+  const [roll, setRoll] = useState<number | null>(null) // as typed, even while it is not a valid roll
   const [done, setDone] = useState<{ character: CharacterFile; changes: string[] } | null>(null)
   const [sent, setSent] = useState('')
   const [choices, setChoices] = useState<LevelUpChoices>({ hp: { method: 'average', value: 0 }, picks: {}, asi: {}, notes: {} })
@@ -65,9 +67,17 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
   }, [data, cls, character])
   const plan = planResult?.plan ?? null
   const missing = plan ? missingChoices(plan, choices) : []
+  const badRoll = roll !== null && plan !== null && typedRoll(roll, plan.hitDie) === null
+
+  // A typed roll counts at once, so it cannot be lost by pressing Next.
+  function typeRoll(value: number | null) {
+    setRoll(value)
+    setChoices({ ...choices, hp: value === null ? { method: 'average', value: 0 } : { method: 'rolled', value: typedRoll(value, plan!.hitDie) ?? 0 } })
+  }
 
   function pickClass(id: string) {
     setClassId(id)
+    setRoll(null)
     setChoices({ hp: { method: 'average', value: 0 }, picks: {}, asi: {}, notes: {} })
   }
 
@@ -203,10 +213,11 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
           <section>
             <h3>Hit points for {plan.className} level {plan.newClassLevel}</h3>
             <p>Hit die d{plan.hitDie}, Constitution modifier {mod(character, 'con') >= 0 ? '+' : ''}{mod(character, 'con')}. At least 1 hit point is always gained.</p>
-            <label><input type="radio" checked={choices.hp.method === 'average'} onChange={() => setChoices({ ...choices, hp: { method: 'average', value: 0 } })} /> Take the average ({plan.averageHp})</label><br />
-            <RollBox sides={plan.hitDie} label={`d${plan.hitDie} roll`} button="Use roll" onRoll={(value) => setChoices({ ...choices, hp: { method: 'rolled', value } })} />
-            {choices.hp.method === 'rolled' && <span> rolled <strong>{choices.hp.value}</strong></span>}
-            <p className="muted">Gain: {Math.max(1, (choices.hp.method === 'average' ? plan.averageHp : choices.hp.value) + mod(character, 'con'))} hit points.</p>
+            <label><input type="radio" checked={choices.hp.method === 'average'} onChange={() => typeRoll(null)} /> Take the average ({plan.averageHp})</label><br />
+            <label>Or type your roll <span className="roll-box"><NumberInput value={roll} min={1} max={plan.hitDie} placeholder={`d${plan.hitDie} roll`} onChange={typeRoll} /></span></label>
+            {badRoll
+              ? <p className="warning" role="alert">Type a whole number from 1 to {plan.hitDie}, or take the average.</p>
+              : <p className="muted">Gain: {Math.max(1, (choices.hp.method === 'average' ? plan.averageHp : choices.hp.value) + mod(character, 'con'))} hit points.</p>}
           </section>
         )}
 
@@ -250,7 +261,7 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
         <footer>
           <button disabled={step === 0} onClick={() => setStep(step - 1)}>Back</button>
           {step < STEPS.length - 1 ? (
-            <button className="primary" disabled={(step === 0 && !plan) || (step > 0 && !plan)} onClick={() => setStep(step + 1)}>Next</button>
+            <button className="primary" disabled={!plan || (step === 1 && badRoll)} onClick={() => setStep(step + 1)}>Next</button>
           ) : (
             <button className="primary" disabled={missing.length > 0} onClick={finish}>Finish level up</button>
           )}

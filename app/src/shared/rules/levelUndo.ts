@@ -2,7 +2,7 @@
 // Everything else (inventory, coins, notes, conditions, damage taken) is left as it is now.
 
 import type { CharacterFile, CustomEffect, LevelSnapshot } from '../schema/character'
-import { endConcentration } from './casting'
+import { endConcentration, movePactUsed } from './casting'
 import { resourceMax } from './effects'
 import { hitDicePools, maxHp } from './summary'
 
@@ -54,6 +54,7 @@ export function undoLevelUp(character: CharacterFile): CharacterFile | null {
     const now = character.customEffects.find((x) => x.id === e.id)?.uses
     if (e.uses && now) e.uses.used = Math.min(now.used, resourceMax(c, e))
   }
+  movePactUsed(c.state.spellSlotsUsed, character.spellcasting.slotsMax, s.slotsMax, 'down')
   c.state.spellSlotsUsed = c.state.spellSlotsUsed.map((used, i) => Math.min(used, s.slotsMax[i] ?? 0))
   const totals = new Map(hitDicePools(c).map((p) => [p.die, p.total]))
   for (const { die, used } of hitDicePools(character)) {

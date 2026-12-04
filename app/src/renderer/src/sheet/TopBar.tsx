@@ -13,6 +13,7 @@ import { CLASS_NAMES } from '../../../shared/coreRules'
 import { ChoiceInput, NumberInput, TextInput, UsesTracker } from '../common/Inputs'
 import { RollBox } from '../common/RollBox'
 import { LevelUpWizard } from '../levelup/LevelUpWizard'
+import { useRulesData } from '../rulesData'
 import { useSheet } from '../SheetContext'
 import { ConcentrationBar } from './ConcentrationBar'
 import { RechargeDialog } from './RechargeDialog'
@@ -21,6 +22,7 @@ import { SheetCheck } from './SheetCheck'
 
 export function TopBar() {
   const { character, update, editing } = useSheet()
+  const { data } = useRulesData()
   const [amount, setAmount] = useState<number | null>(null)
   const [levelingUp, setLevelingUp] = useState(false)
   const [note, setNote] = useState('')
@@ -60,7 +62,7 @@ export function TopBar() {
   // Resting never changes charges itself: the player says how many each item regained.
   function rest(kind: 'short' | 'long') {
     setRecharging(itemsToRecharge(character, kind).map((i) => i.id))
-    update((c) => (kind === 'long' ? longRest(c, max) : shortRest(c)))
+    update((c) => (kind === 'long' ? longRest(c, max) : shortRest(c, data ?? undefined)))
   }
 
   async function saveSheet(run: () => Promise<string | null>, done: string) {

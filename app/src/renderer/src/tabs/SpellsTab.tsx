@@ -251,7 +251,7 @@ export function SpellsTab() {
                     </select>
                     <label className="checkbox small" title="Always prepared: does not count against the limit">
                       <input type="checkbox" checked={!!spell.alwaysPrepared}
-                        onChange={(e) => update((c) => { c.spells[index].alwaysPrepared = e.target.checked; if (e.target.checked) c.spells[index].prepared = true })} />
+                        onChange={(e) => update((c) => { c.spells[index].alwaysPrepared = e.target.checked; delete c.spells[index].markedBy; if (e.target.checked) c.spells[index].prepared = true })} />
                       Always
                     </label>
                     <TextInput value={spell.notes} placeholder="Notes" onChange={(v) => update((c) => { c.spells[index].notes = v })} />

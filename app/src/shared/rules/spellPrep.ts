@@ -5,7 +5,7 @@ import type { SpellInfo } from '../api'
 import { newId } from '../character'
 import type { CharacterFile, Land, SpellEntry } from '../schema/character'
 import { mod } from './abilities'
-import { endConcentration } from './casting'
+import { endConcentration, pactSlots } from './casting'
 import type { ClassData, RulesData, SubclassData } from './levelUp'
 import { detailsFromSpell, spellKey } from './spellData'
 
@@ -150,9 +150,7 @@ export function characterClasses(c: CharacterFile, classes: ClassData[]) {
 // The highest spell level this class can prepare at this level (0 = cantrips only).
 export function maxSpellLevel(cls: ClassData, level: number): number {
   const row = cls.progression.find((r) => r.level === level)
-  const pact = row?.columns['Slot Level']
-  if (typeof pact === 'number') return pact
-  return (row?.spellSlots ?? []).reduce<number>((top, n, i) => (n ? i + 1 : top), 0)
+  return (pactSlots(row) ?? row?.spellSlots ?? []).reduce<number>((top, n, i) => (n ? i + 1 : top), 0)
 }
 
 // Prepared spells and cantrips: used against allowed. Always-prepared spells do not count.

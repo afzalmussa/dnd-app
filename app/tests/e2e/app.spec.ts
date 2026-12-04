@@ -226,12 +226,17 @@ test('a cleric gets missing features and spells, prepares from the class list an
   await page.getByRole('button', { name: 'Level up' }).click()
   await page.locator('.class-card', { hasText: 'Cleric' }).click()
   await page.getByRole('button', { name: 'Next' }).click()
+  // A typed hit point roll counts without a further button; one the die cannot show blocks Next.
+  await page.locator('.modal').getByPlaceholder('d8 roll').fill('15')
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled()
+  await page.locator('.modal').getByPlaceholder('d8 roll').fill('5')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.locator('.pick-option', { hasText: 'Death Ward' }).locator('input').check()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Finish level up' }).click()
   await expect(page.getByText('Always prepared: Arcane Eye')).toBeVisible()
+  await expect(page.getByText(/Hit points \+\d+ \(rolled 5 /)).toBeVisible()
   await page.locator('.modal').getByRole('button', { name: 'Send to DM' }).click()
   await expect(page.getByText(/put in /)).toBeVisible({ timeout: 20000 })
   await page.locator('.modal').getByRole('button', { name: 'Close' }).click()
@@ -393,6 +398,32 @@ test('an Artificer learns an infusion, infuses an item, and removing the item fr
   await page.getByTitle('Remove item').click()
   await page.getByRole('tab', { name: /Features/ }).click()
   await expect(page.getByText('Infusions (known 1 / 4 · infused items 0 / 2)')).toBeVisible()
+  await app.close()
+})
+
+test('a Circle of the Land druid chooses a land, and changing it swaps the always-prepared spells', async () => {
+  const druid = {
+    schemaVersion: 1, id: 'e2eland', name: 'Test Land Druid',
+    manualValues: { classes: [{ name: 'Druid', subclass: 'Circle of the Land', level: 3, hitDie: 8 }], maxHp: 24, proficiencyBonus: 2, armorClass: 14, speed: 30, initiativeBonus: 0 },
+    spellcasting: { ability: 'wis', slotsMax: [4, 2, 0, 0, 0, 0, 0, 0, 0] },
+    state: { hpCurrent: 24 }
+  }
+  const file = 'test-land-druid-e2elan.json'
+  const { app, page, root } = await launch('player', (r) => writeFileSync(join(r, 'characters', file), JSON.stringify(druid)), 'Test Land Druid')
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.getByRole('tab', { name: 'Spells' }).click()
+  const land = page.getByLabel('Land (choose after a Long Rest)')
+  const always = page.locator('.spell-block', { has: page.locator('.chip', { hasText: 'Always prepared' }) }).locator('.spell-name-wrap > button')
+  await land.selectOption('arid')
+  await expect(always).toHaveText(['Fire Bolt', 'Burning Hands', 'Blur'])
+  await page.screenshot({ path: 'test-results/land.png', fullPage: true })
+  await land.selectOption('polar')
+  await expect(always).toHaveText(['Ray of Frost', 'Fog Cloud', 'Hold Person'])
+  for (const gone of ['Fire Bolt', 'Burning Hands', 'Blur']) await expect(page.getByRole('button', { name: gone, exact: true })).toHaveCount(0)
+  await expect(land).toHaveValue('polar')
+  await expect.poll(() => JSON.parse(readFileSync(join(root, 'characters', file), 'utf-8')).manualValues.classes[0].land).toBe('polar')
+  expect(errors).toEqual([])
   await app.close()
 })
 

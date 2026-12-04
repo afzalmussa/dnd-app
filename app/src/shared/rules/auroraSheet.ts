@@ -7,6 +7,7 @@ import { ABILITIES, SKILLS } from '../coreRules'
 import type { Ability, CharacterFile, CustomEffect } from '../schema/character'
 import type { Modifier } from '../schema/effects'
 import { formatBonus, mod, proficiencyBonus, saveBonus, skillBonus } from './abilities'
+import { pactSlots } from './casting'
 import { classFeatureEffect, subclassFeatureEffect, type RulesData } from './levelUp'
 import { detailsFromSpell, spellKey } from './spellData'
 import { findSubclass } from './spellPrep'
@@ -208,10 +209,9 @@ ${book.description}`
   }
   if (c.spells.some((s) => s.level > 0)) {
     const row = cls?.progression.find((r) => r.level === level)
-    const pact = row?.columns['Spell Slots']
-    const pactLevel = row?.columns['Slot Level']
+    const pact = pactSlots(row)
     if (row?.spellSlots?.some(Boolean)) c.spellcasting.slotsMax = Array.from({ length: 9 }, (_, i) => row.spellSlots?.[i] ?? 0)
-    else if (typeof pact === 'number' && typeof pactLevel === 'number') c.spellcasting.slotsMax[pactLevel - 1] = pact
+    else if (pact) c.spellcasting.slotsMax = pact
     else check.push('Spell slots could not be worked out: set them in Edit sheet.')
   }
 

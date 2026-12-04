@@ -11,6 +11,7 @@ import type { FeatInfo, ItemInfo, SpellInfo } from '../api'
 import { SKILLS } from '../coreRules'
 import type { Ability, CharacterFile, CustomEffect, SpellEntry } from '../schema/character'
 import { mod } from './abilities'
+import { movePactUsed, pactOnly, pactSlots } from './casting'
 import { snapshotBeforeLevelUp } from './levelUndo'
 import { detailsFromSpell } from './spellData'
 import { alwaysPreparedSpells, findSubclass, markAlwaysPrepared } from './spellPrep'
@@ -175,7 +176,7 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
   // Spellcasting: more cantrips and prepared spells than last level.
   const cantripGain = numberColumn(row, 'Cantrips') - numberColumn(before, 'Cantrips')
   const preparedGain = numberColumn(row, 'Prepared Spells') - numberColumn(before, 'Prepared Spells')
-  const slotsTop = highestSlotLevel(row.spellSlots)
+  const slotsTop = highestSlotLevel(row.spellSlots ?? pactSlots(row))
   const classSpells = data.spells.filter((s) => s.classLists.some((c) => c.toLowerCase() === cls.name.toLowerCase()))
   const known = new Set(character.spells.map((s) => s.name.toLowerCase()))
   const subclass = (existing?.subclass && findSubclass(data.subclasses, cls.id, existing.subclass)) || null
@@ -231,13 +232,15 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
   const casters = new Set(character.manualValues.classes.filter((c) => c.level > 0).map((c) => c.name.toLowerCase()))
   casters.add(cls.name.toLowerCase())
   const slotClasses = data.classes.filter((c) => casters.has(c.name.toLowerCase()) && c.progression.some((r) => r.spellSlots))
+  const after = character.manualValues.classes.filter((c) => c.level > 0).map((c) => ({ ...c }))
+  const mine = after.find((c) => c.name.toLowerCase() === cls.name.toLowerCase())
+  if (mine) mine.level = newClassLevel
+  else after.push({ name: cls.name, subclass: '', level: newClassLevel, hitDie: cls.hitDie ?? 8 })
+  const warlockLevel = after.find((c) => c.name.toLowerCase() === 'warlock')?.level
+  const pact = pactOnly(after, data) ? pactSlots(data.classes.find((c) => c.name.toLowerCase() === 'warlock')?.progression.find((r) => r.level === warlockLevel)) : null
   let multiclassSlots: number[] | null = null
-  if (slotClasses.length > 1 || (data.multiclass && character.manualValues.classes.filter((c) => c.level > 0).length + (existing ? 0 : 1) > 1)) {
+  if (!pact && (slotClasses.length > 1 || (data.multiclass && after.length > 1))) {
     if (data.multiclass) {
-      const after = character.manualValues.classes.filter((c) => c.level > 0).map((c) => ({ ...c }))
-      const mine = after.find((c) => c.name.toLowerCase() === cls.name.toLowerCase())
-      if (mine) mine.level = newClassLevel
-      else after.push({ name: cls.name, subclass: '', level: newClassLevel, hitDie: cls.hitDie ?? 8 })
       const level = casterLevel(after, data.multiclass.casterLevelRule)
       const row = data.multiclass.slotTable.find((r) => r.level === level)
       multiclassSlots = row ? row.slots : Array(9).fill(0)
@@ -268,7 +271,7 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
     spells: data.spells,
     requirements,
     proficiencyBonus: proficiencyBonusForLevel(totalBefore + 1),
-    slots: multiclassSlots ?? (row.spellSlots && slotClasses.length <= 1 ? Array.from({ length: 9 }, (_, i) => row.spellSlots?.[i] ?? 0) : null),
+    slots: pact ?? multiclassSlots ?? (row.spellSlots && slotClasses.length <= 1 ? Array.from({ length: 9 }, (_, i) => row.spellSlots?.[i] ?? 0) : null),
     tableChanges,
     warnings
   }
@@ -339,6 +342,7 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
   c.manualValues.proficiencyBonus = plan.proficiencyBonus
   changes.push(`${plan.className} level ${plan.newClassLevel}, character level ${plan.newTotalLevel}, proficiency bonus +${plan.proficiencyBonus}`)
   if (plan.slots) {
+    movePactUsed(c.state.spellSlotsUsed, c.spellcasting.slotsMax, plan.slots, 'up')
     c.spellcasting.slotsMax = plan.slots
     changes.push(`Spell slots: ${plan.slots.filter((n) => n > 0).join('/') || 'none'}`)
   }

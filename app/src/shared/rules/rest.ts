@@ -9,7 +9,9 @@
 //   - A Long Rest reduces Exhaustion by 1.
 
 import { mod } from './abilities'
-import { endConcentration } from './casting'
+import { endConcentration, pactOnly } from './casting'
+import { wildShapeEffects } from './companions'
+import type { RulesData } from './levelUp'
 import { hitDicePools } from './summary'
 import type { CharacterFile } from '../schema/character'
 import type { RestType } from '../schema/effects'
@@ -39,8 +41,13 @@ function resetForRest(character: CharacterFile, rest: RestType): void {
   }
 }
 
-export function shortRest(character: CharacterFile): void {
+// The book data is only needed to tell whether a Warlock's other classes cast spells.
+export function shortRest(character: CharacterFile, rules?: Pick<RulesData, 'classes' | 'multiclass'>): void {
   resetForRest(character, 'short')
+  // Wild Shape (2024): one use back on a Short Rest, all on a Long Rest. Matched by name so older files get it too.
+  const shape = wildShapeEffects(character).find((e) => e.uses?.resetOn === 'long' && e.uses.used > 0)
+  if (shape) shape.uses!.used -= 1
+  if (pactOnly(character.manualValues.classes, rules)) character.state.spellSlotsUsed = character.state.spellSlotsUsed.map(() => 0)
 }
 
 export function longRest(character: CharacterFile, maxHp: number): void {

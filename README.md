@@ -5,7 +5,7 @@ The DM's build is called DMs Toolbox; the players' build is called Heroes Toolbo
 A Windows desktop character manager for our D&D group, using the 2024 Player's Handbook rules.
 
 - `app/` is the Electron + React + TypeScript app.
-- `tools/book_import/` is the Python book import (Milestone 2, in progress: classes only so far).
+- `tools/book_import/` is the Python book import.
 - `docs/milestone-0-design.md` explains the layout, data schema and decisions.
 
 The PDFs, the OCR cache, the generated data pack and the import reports are
@@ -79,7 +79,7 @@ Neither app rolls anything: you roll at the table, and the sheet shows the modif
 
 ### Casting and concentration
 
-On the Spells tab, prepared spells and cantrips have a **Cast** button. Choose an unused slot of the spell's level or higher; cantrips use none, and ritual spells also offer Cast as ritual. The message that follows has an Undo button, offered until slots or concentration change again. A Warlock's pact slots are cast the same way, but you set their number yourself (Edit sheet) and clear them yourself after a Short Rest.
+On the Spells tab, prepared spells and cantrips have a **Cast** button. Choose an unused slot of the spell's level or higher; cantrips use none, and ritual spells also offer Cast as ritual. The message that follows has an Undo button, offered until slots or concentration change again. A Warlock's pact slots are cast the same way: level up sets their number and level, and a Short Rest restores them while Warlock is your only spellcasting class. A Warlock who also has another spellcasting class manages pact slots by hand: add them again (Edit sheet) after each level up, and clear them yourself after a Short Rest.
 
 Casting a concentration spell shows it under your hit points; casting another asks before replacing it. Damage taken through the sheet shows the save DC (10 or half the damage, whichever is higher, at most 30): roll it, then press Held or Lost. Dropping to 0 hit points or taking a Long Rest ends concentration, and End does so by hand.
 
@@ -89,7 +89,7 @@ On the Inventory tab, **Add charges** gives an item a maximum and says when char
 
 ### Undo level up
 
-**Undo level up** (top bar) takes back the newest level up, one at a time, for level ups made with this version or later. It restores classes, hit point maximum, features, spells, ability scores, proficiencies and spell slots, so hand edits made to those since are lost (it asks first). Inventory, coins, notes, conditions and damage taken stay.
+**Undo level up** (top bar) takes back the newest level up, one at a time, for level ups made since this feature was added. It restores classes, hit point maximum, features, spells, ability scores, proficiencies and spell slots, so hand edits made to those since are lost (it asks first). Inventory, coins, notes, conditions and damage taken stay.
 
 ### Circle of the Land
 
@@ -101,7 +101,7 @@ An Artificer has an Infusions list on the Features and Traits tab, with the know
 
 ### Companions and Wild Shape
 
-The **Companions** tab holds familiars, mounts and other creatures, each with its own hit points, conditions, notes and stat block. Add a beast by searching, or type any creature (such as a summoned spirit) by hand. Druids also keep known forms there: **Use form** spends a Wild Shape use and shows the stat block and your Wild Shape rules text beside the sheet until you close it. The app does not change your numbers for you.
+The **Companions** tab holds familiars, mounts and other creatures, each with its own hit points, conditions and notes, and a beast's stat block. Add a beast by searching, or type any creature (such as a summoned spirit) by hand; a hand-typed one has no stat block, so keep its numbers in its notes. Druids also keep known forms there: **Use form** spends a Wild Shape use and shows the stat block and your Wild Shape rules text beside the sheet until you close it. The app does not change your numbers for you. A Short Rest gives back one Wild Shape use and a Long Rest all of them.
 
 ## Windows build (Milestone 5)
 
