@@ -122,6 +122,7 @@ export interface BackgroundInfo {
   grantedFeat?: string
   skillProficiencies: string[]
   toolProficiency: string | null
+  languages?: string // only older books grant languages with a background, as printed
   equipment: string
 }
 

@@ -34,6 +34,13 @@ export interface ClassData {
   primaryOr?: boolean // the book prints "Strength or Dexterity" rather than "and"
   progression: ProgressionRow[]
   features: FeatureData[]
+  // Level 1 grants, read by the character creator. Homebrew classes may leave them out.
+  savingThrows?: Ability[]
+  skillChoices?: { count: number; from: string[] } // from: skill names as printed, or ['any']
+  weaponProficiencies?: string[]
+  armorTraining?: string[]
+  toolProficiencies?: string[] // fixed names, or a "Choose ..." sentence
+  startingEquipment?: string
 }
 export interface SubclassData {
   id: string; name: string; classId: string; ruleset: string; book: string; features: FeatureData[]
@@ -297,7 +304,7 @@ export function missingChoices(plan: LevelUpPlan, choices: LevelUpChoices): stri
   return missing
 }
 
-function featEffect(name: string, source: string, text: string, kind: CustomEffect['kind'] = 'feature'): CustomEffect {
+export function featEffect(name: string, source: string, text: string, kind: CustomEffect['kind'] = 'feature'): CustomEffect {
   return { id: newId(), name, kind, source, description: text, activation: 'passive', active: true, uses: null, modifiers: [], triggers: [], duration: { type: 'permanent' } }
 }
 

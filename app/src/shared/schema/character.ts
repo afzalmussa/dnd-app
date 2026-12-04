@@ -36,6 +36,9 @@ export interface CharacterFile {
   // What each level up changed, newest last, so it can be undone. Missing on older files.
   levelUndo?: LevelSnapshot[]
 
+  // Set on characters made with the creator: what was picked for the species, by choice id (also size and spellAbility).
+  creator?: { speciesChoices: Record<string, string> }
+
   // Hand-entered labels shown on the sheet until the links above are filled.
   speciesName: string
   backgroundName: string

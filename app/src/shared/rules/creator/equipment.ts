@@ -14,7 +14,7 @@ export interface EquipmentOption {
 type Entry = EquipmentOption['items'][number]
 
 // Words the books print where the tool picked elsewhere belongs.
-const TOOL_PLACEHOLDER = /\(same as above\)|\(one of your choice\)|of your choice\b|chosen for the tool proficiency above/i
+const TOOL_PLACEHOLDER = /\(same as above\)|\(one of your choice\)|\(any\)|of your choice\b|chosen for the tool proficiency above/i
 
 const plain = (name: string) => name.toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ').trim()
 

@@ -66,6 +66,7 @@ export function checkSheet(character: CharacterFile, data: RulesData): { fixes: 
   if (listsRead) {
     for (const s of character.spells) {
       const claimed = s.alwaysPrepared || /always prepared/i.test(s.notes)
+      if (s.markedBy && s.markedBy === character.speciesName) continue // a species spell, set by the creator
       // A class feature can also grant a spell (e.g. Hunter's Mark), so one it names is left alone.
       if (!claimed || expected.has(spellKey(s.name)) || classText.some((t) => t.toLowerCase().includes(s.name.toLowerCase()))) continue
       fixes.push({

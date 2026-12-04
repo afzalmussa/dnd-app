@@ -17,6 +17,6 @@ export function toBackgroundInfo(raw: Record<string, any>): BackgroundInfo {
   return {
     id: raw.id, name: raw.name, legacy: raw.source?.ruleset === '2014', abilityOptions: raw.abilityOptions ?? [],
     originFeatId: raw.originFeatId ?? null, originFeatChoice: raw.originFeatChoice ?? null, grantedFeat: raw.grantedFeat,
-    skillProficiencies: raw.skillProficiencies ?? [], toolProficiency: raw.toolProficiency ?? null, equipment: raw.equipment ?? ''
+    skillProficiencies: raw.skillProficiencies ?? [], toolProficiency: raw.toolProficiency ?? null, equipment: raw.equipment ?? '', languages: raw.languages
   }
 }
