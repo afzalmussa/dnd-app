@@ -231,6 +231,13 @@ test('a cleric gets missing features and spells, prepares from the class list an
   await expect(page.getByText('Always prepared: Arcane Eye')).toBeVisible()
   await page.locator('.modal').getByRole('button', { name: 'Send to DM' }).click()
   await expect(page.getByText(/put in /)).toBeVisible({ timeout: 20000 })
+  await page.locator('.modal').getByRole('button', { name: 'Close' }).click()
+  const level = page.locator('.top-stats .stat', { hasText: 'Level' }).locator('.stat-value')
+  await expect(level).toHaveText('7')
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Undo level up' }).click()
+  await expect(level).toHaveText('6')
+  await expect(page.getByRole('button', { name: 'Undo level up' })).toHaveCount(0)
   await app.close()
 })
 

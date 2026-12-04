@@ -13,7 +13,9 @@ const MARK = '\n%DNDCHAR '
 const MAX_BYTES = 30 * 1024 * 1024
 
 export function attachCharacter(pdf: Buffer, character: CharacterFile): Buffer {
-  return Buffer.concat([pdf, Buffer.from(`${MARK}${Buffer.from(JSON.stringify(character), 'utf8').toString('base64')}\n`)])
+  // The undo history stays out: it holds earlier copies of the sheet and could push the PDF past MAX_BYTES.
+  const { levelUndo: _, ...sheet } = character
+  return Buffer.concat([pdf, Buffer.from(`${MARK}${Buffer.from(JSON.stringify(sheet), 'utf8').toString('base64')}\n`)])
 }
 
 function attachedCharacter(pdf: Buffer): CharacterFile | null {

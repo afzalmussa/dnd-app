@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import { attachCharacter } from '../../src/main/pdfImport'
+import type { SpellInfo } from '../../src/shared/api'
+import { createBlankCharacter, normalizeCharacter } from '../../src/shared/character'
+import { applyLevelUp, planLevelUp, type ClassData, type LevelUpChoices, type RulesData, type SubclassData } from '../../src/shared/rules/levelUp'
+import { undoLevelUp } from '../../src/shared/rules/levelUndo'
+import type { CharacterFile } from '../../src/shared/schema/character'
+
+const spell = (name: string, level: number) => ({ id: name, name, level, classLists: ['Cleric'], text: '', ruleset: '2024', book: 'phb24', components: null, concentration: false, ritual: false } as unknown as SpellInfo)
+const spells = [spell('Burning Hands', 1), spell('Faerie Fire', 1), spell('See Invisibility', 2), spell('Daylight', 3), spell('Fireball', 3), spell('Wall of Fire', 4), spell('Aid', 2)]
+const feature = (name: string, level: number, text = '') => ({ id: name, name, level, text })
+const light: SubclassData = {
+  id: 'light', name: 'Light Domain', classId: 'cleric', ruleset: '2024', book: 'phb24',
+  features: [
+    feature('Light Domain Spells', 3, 'you thereafter always have the listed spells prepared. LIGHT DOMAIN SPELLS Cleric Level Prepared Spells 3 Burning Hands, Faerie Fire, See Invisibility 5 Daylight, Fireball 7 Wall of Fire In addition, more prose.'),
+    feature('Warding Flare', 3), feature('Improved Warding Flare', 6)
+  ]
+}
+const cleric: ClassData = {
+  id: 'cleric', name: 'Cleric', hitDie: 8, subclassLevel: 3, spellcasting: { ability: 'wis', casterType: 'full' },
+  progression: [4, 5, 6, 7].map((level) => ({ level, proficiencyBonus: 3, featuresPrinted: level === 5 ? ['Ability Score Improvement'] : [], columns: { Cantrips: 4, 'Prepared Spells': level + 4 }, spellSlots: level === 4 ? [4, 3] : [4, 3, 2] })),
+  features: [feature('Sear Undead', 5)]
+}
+const rogue: ClassData = {
+  id: 'rogue', name: 'Rogue', hitDie: 8, subclassLevel: 3, spellcasting: null,
+  progression: [{ level: 1, proficiencyBonus: 2, featuresPrinted: [], columns: {}, spellSlots: null }],
+  features: [feature('Sneak Attack', 1)]
+}
+const data: RulesData = { classes: [cleric, rogue], subclasses: [light], feats: [], spells, weapons: [] }
+
+function testCleric() {
+  const c = createBlankCharacter()
+  c.manualValues.classes = [{ name: 'Cleric', subclass: 'Light Domain', level: 4, hitDie: 8 }]
+  c.manualValues.maxHp = 30
+  c.manualValues.proficiencyBonus = 2
+  c.state.hpCurrent = 30
+  c.spellcasting.slotsMax = [4, 3, 0, 0, 0, 0, 0, 0, 0]
+  c.spells = [{ id: 'fb', spellId: null, name: 'Fireball', level: 3, prepared: false, notes: '' }]
+  c.customEffects = [{ id: 'cd', name: 'Channel Divinity', kind: 'feature', source: 'Cleric 2', description: '', activation: 'passive', active: true, uses: { max: 2, used: 0, resetOn: 'long' }, modifiers: [], triggers: [], duration: { type: 'permanent' } }]
+  return c
+}
+
+function levelUp(c: CharacterFile, cls = cleric) {
+  const plan = planLevelUp(c, cls, data)
+  const asi: LevelUpChoices['asi'] = {}
+  for (const r of plan.requirements) if (r.kind === 'asiOrFeat') asi[r.id] = { mode: 'asi', abilities: ['wis'], feat: '' }
+  return applyLevelUp(c, plan, { hp: { method: 'average', value: 0 }, picks: {}, asi, notes: {} }, cls).character
+}
+
+describe('undo level up', () => {
+  it('puts back what the level up changed', () => {
+    const before = testCleric()
+    const up = levelUp(before)
+    expect(up.abilityScores.wis).toBe(12)
+    const undone = undoLevelUp(up)!
+    for (const key of ['manualValues', 'customEffects', 'spells', 'abilityScores', 'proficiencies', 'spellcasting', 'levels', 'state'] as const) expect(undone[key]).toEqual(before[key])
+    expect(undone.levels).toHaveLength(up.levels.length - 1)
+    expect(undone.levelUndo).toEqual([])
+    expect(up.manualValues.classes[0].level).toBe(5) // the input is left alone
+  })
+
+  it('keeps inventory, notes and damage, and caps what was used', () => {
+    const up = levelUp(testCleric())
+    up.inventory.push({ id: 'r', itemId: null, name: 'Rope', quantity: 1, weight: 5, equipped: false, attuned: false, notes: '' })
+    up.notes.general = 'Met a test goblin'
+    up.state.hpCurrent -= 10
+    up.state.spellSlotsUsed[2] = 2
+    up.state.hitDiceUsed = { d8: 5 }
+    up.state.concentration = { spellEntryId: up.spells.find((s) => s.name === 'Daylight')!.id, name: 'Daylight' }
+    up.customEffects.find((e) => e.id === 'cd')!.uses!.used = 5
+    const undone = undoLevelUp(up)!
+    expect(undone.inventory.map((i) => i.name)).toEqual(['Rope'])
+    expect(undone.notes.general).toBe('Met a test goblin')
+    expect(undone.state.hpCurrent).toBe(20) // 10 damage on a maximum of 30
+    expect(undone.state.spellSlotsUsed[2]).toBe(0)
+    expect(undone.state.hitDiceUsed.d8).toBe(4)
+    expect(undone.state.concentration).toBeNull()
+    expect(undone.customEffects.find((e) => e.id === 'cd')!.uses!.used).toBe(2)
+  })
+
+  it('keeps current hit points between 0 and the maximum', () => {
+    const low = levelUp(testCleric())
+    low.state.hpCurrent = 1
+    expect(undoLevelUp(low)!.state.hpCurrent).toBe(0)
+    const high = levelUp(testCleric())
+    high.state.hpCurrent = 99
+    expect(undoLevelUp(high)!.state.hpCurrent).toBe(30)
+  })
+
+  it('removes the row of a second class', () => {
+    const undone = undoLevelUp(levelUp(testCleric(), rogue))!
+    expect(undone.manualValues.classes.map((c) => c.name)).toEqual(['Cleric'])
+    expect(undone.customEffects.map((e) => e.name)).toEqual(['Channel Divinity'])
+  })
+
+  it('undoes one level at a time, newest first, also after a reload', () => {
+    const five = levelUp(testCleric())
+    const six = normalizeCharacter(JSON.parse(JSON.stringify(levelUp(five))))
+    expect(six.levelUndo!.map((s) => s.label)).toEqual(['Cleric level 5', 'Cleric level 6'])
+    expect(six.levelUndo!.some((s) => 'levelUndo' in s)).toBe(false)
+    const back = undoLevelUp(six)!
+    expect(back.manualValues.classes[0].level).toBe(5)
+    expect(undoLevelUp(back)!.manualValues.classes[0].level).toBe(4)
+  })
+
+  it('does nothing without a snapshot', () => {
+    expect(undoLevelUp(createBlankCharacter())).toBeNull()
+  })
+
+  it('leaves the history out of the copy attached to a PDF', () => {
+    const text = attachCharacter(Buffer.from('%PDF'), levelUp(testCleric())).toString('latin1').split('%DNDCHAR ')[1].trim()
+    const attached = JSON.parse(Buffer.from(text, 'base64').toString('utf8'))
+    expect(attached.manualValues.classes[0].level).toBe(5)
+    expect('levelUndo' in attached).toBe(false)
+  })
+})

@@ -6,6 +6,7 @@ import { concentrationDC } from '../../../shared/rules/casting'
 import { itemsToRecharge } from '../../../shared/rules/charges'
 import { applyDamage, applyHealing, deathSaveResult, gainTempHp } from '../../../shared/rules/hitPoints'
 import { healTrigger } from '../../../shared/rules/effects'
+import { undoLevelUp } from '../../../shared/rules/levelUndo'
 import { longRest, shortRest, spendHitDie } from '../../../shared/rules/rest'
 import { classLabel, hitDicePools, maxHp, totalLevel } from '../../../shared/rules/summary'
 import { CLASS_NAMES } from '../../../shared/coreRules'
@@ -30,6 +31,7 @@ export function TopBar() {
   useEffect(() => setRecharging([]), [character.id])
   const max = maxHp(character)
   const state = character.state
+  const lastLevelUp = character.levelUndo?.at(-1)
   useEffect(() => setSaves([]), [character.id, state.concentration?.spellEntryId])
 
   function changeHp(kind: 'damage' | 'heal' | 'temp') {
@@ -191,6 +193,20 @@ export function TopBar() {
             Long Rest
           </button>
         </div>
+        {lastLevelUp && (
+          <div className="rest-buttons">
+            <button
+              className="small"
+              onClick={() => {
+                if (confirm(`Undo ${lastLevelUp.label}? Changes made by hand since then to features, spells, ability scores, proficiencies and spell slots are lost. Inventory, coins, notes and damage stay.`)) {
+                  update((c) => { Object.assign(c, undoLevelUp(c)) })
+                }
+              }}
+            >
+              Undo level up
+            </button>
+          </div>
+        )}
         <div className="rest-buttons">
           <button className="small" onClick={() => setChecking(true)} title="Find missing class and subclass features and always-prepared spells">Check sheet</button>
           <button className="small" onClick={() => void saveSheet(() => window.api.exportPdf(character), 'Saved')}>Export PDF</button>

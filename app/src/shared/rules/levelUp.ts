@@ -11,6 +11,7 @@ import type { FeatInfo, ItemInfo, SpellInfo } from '../api'
 import { SKILLS } from '../coreRules'
 import type { Ability, CharacterFile, CustomEffect, SpellEntry } from '../schema/character'
 import { mod } from './abilities'
+import { snapshotBeforeLevelUp } from './levelUndo'
 import { detailsFromSpell } from './spellData'
 import { alwaysPreparedSpells, findSubclass, markAlwaysPrepared } from './spellPrep'
 
@@ -330,6 +331,7 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
   // Hit points: average or roll, plus Constitution modifier, at least 1.
   const base = choices.hp.method === 'average' ? plan.averageHp : choices.hp.value
   const gain = Math.max(1, base + mod(c, 'con'))
+  c.levelUndo = [...(c.levelUndo ?? []), snapshotBeforeLevelUp(character, `${plan.className} level ${plan.newClassLevel}`, gain)]
   c.manualValues.maxHp = (c.manualValues.maxHp ?? 0) + gain
   c.state.hpCurrent += gain
   changes.push(`Hit points +${gain} (${choices.hp.method === 'average' ? 'average' : 'rolled'} ${base} + Con ${mod(c, 'con')}), maximum ${c.manualValues.maxHp}`)

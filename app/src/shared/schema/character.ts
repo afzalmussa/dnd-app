@@ -31,6 +31,8 @@ export interface CharacterFile {
   speciesId: string | null
   backgroundId: string | null
   levels: LevelRecord[]
+  // What each level up changed, newest last, so it can be undone. Missing on older files.
+  levelUndo?: LevelSnapshot[]
 
   // Hand-entered labels shown on the sheet until the links above are filled.
   speciesName: string
@@ -86,6 +88,21 @@ export interface LevelRecord {
   classLevel: number
   hp: { method: 'max' | 'average' | 'rolled' | 'manual'; value: number }
   choices: Record<string, string[]>
+}
+
+// The parts a level up changes, as they were just before it.
+export interface LevelSnapshot {
+  label: string // e.g. "Cleric level 5"
+  hpGain: number
+  classes: ManualClass[]
+  maxHp: number | null
+  proficiencyBonus: number | null
+  customEffects: CustomEffect[]
+  spells: SpellEntry[]
+  abilityScores: Record<Ability, number>
+  proficiencies: Proficiencies
+  slotsMax: number[]
+  levelCount: number
 }
 
 export interface Proficiencies {
