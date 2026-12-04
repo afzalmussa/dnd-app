@@ -214,7 +214,7 @@ function registerHandlers(): void {
     const result = await dialog.showOpenDialog(window, {
       title: 'Import character',
       properties: ['openFile'],
-      filters: [{ name: 'Character file', extensions: ['json'] }]
+      filters: [{ name: 'Character file or PDF sheet', extensions: ['json', 'pdf'] }]
     })
     if (result.canceled || result.filePaths.length === 0) return null
     return importCharacterFrom(result.filePaths[0])

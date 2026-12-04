@@ -8,6 +8,8 @@ directories:
 files:
   - out/**
   - package.json
+  # pdfjs-dist reads imported PDF sheets; its optional drawing library is not needed for that.
+  - "!node_modules/@napi-rs/**"
 extraResources:
   - from: ../data-pack
     to: data-pack

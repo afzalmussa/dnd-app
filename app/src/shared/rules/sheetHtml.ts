@@ -7,7 +7,7 @@ import { attackBonus, damageExpression } from './attacks'
 import { spellAttackBonus, spellSaveDC } from './spellcasting'
 import { armorClass, classLabel, maxHp, walkSpeed } from './summary'
 
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
+export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`)
 
 function table(head: string[], rows: unknown[][]): string {
   if (!rows.length) return ''

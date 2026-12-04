@@ -11,7 +11,7 @@ import { mergeEntries } from '../shared/rules/contentMerge'
 import { PLAYER_EDITION } from './edition'
 import { loadUserEntries, PACK_FILE, type ContentKind } from './userContent'
 
-function dataPackFolder(): string | null {
+export function dataPackFolder(): string | null {
   const candidates = [join(app.getAppPath(), '..', 'data-pack'), join(process.resourcesPath ?? '', 'data-pack')]
   return candidates.find((folder) => existsSync(folder)) ?? null
 }

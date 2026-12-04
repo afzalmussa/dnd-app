@@ -6,6 +6,7 @@ import { fileNameFor, newId, normalizeCharacter } from '../shared/character'
 import type { CharacterListEntry, LoadResult } from '../shared/api'
 import { classLabel } from '../shared/rules/summary'
 import type { CharacterFile } from '../shared/schema/character'
+import { characterFromPdf } from './pdfImport'
 import { getSaveFolder } from './settings'
 
 // Only plain file names are accepted from the UI, never paths, so nothing
@@ -70,8 +71,15 @@ export function deleteCharacter(fileName: string): void {
 // file imported twice), the import becomes a separate copy: it gets a new id
 // and "(copy)" after its name. Without that, saving the copy would overwrite
 // the original, because the file name is built from the name and id.
-export function importCharacterFrom(path: string): { fileName: string; copied: boolean } | { error: string } {
-  const result = readCharacterFile(path)
+export async function importCharacterFrom(path: string): Promise<{ fileName: string; copied: boolean } | { error: string }> {
+  let result: LoadResult
+  if (/\.pdf$/i.test(path)) {
+    try {
+      result = { ok: true, character: await characterFromPdf(path) }
+    } catch (error) {
+      result = { ok: false, error: (error as Error).message }
+    }
+  } else result = readCharacterFile(path)
   if (!result.ok) return { error: result.error }
   const character = result.character
   const copied = existingIds().has(character.id)
