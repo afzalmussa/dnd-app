@@ -59,7 +59,7 @@ function itemText(i: Raw): string {
   )
 }
 
-function monsterText(m: Raw): string {
+export function monsterText(m: Raw): string {
   const abilities = Object.entries<any>(m.abilities ?? {}).map(([k, a]) => `${k.toUpperCase()} ${a.score} (${signed(a.mod)}, save ${signed(a.save)})`).join('\n')
   const sections = Object.entries<any[]>(m.sections ?? {})
     .filter(([, list]) => list?.length)
@@ -67,7 +67,7 @@ function monsterText(m: Raw): string {
   return blocks(
     [
       joined([m.size, m.creatureType].filter(Boolean).join(' '), m.alignment),
-      facts([['AC', m.ac], ['HP', m.hp && `${m.hp.average} (${m.hp.dice})`], ['Speed', m.speed]]),
+      facts([['AC', m.ac], ['Initiative', m.initiative && signed(m.initiative.bonus)], ['HP', m.hp && `${m.hp.average} (${m.hp.dice})`], ['Speed', m.speed]]),
       abilities,
       facts([['Skills', m.skills], ['Resistances', m.resistances], ['Vulnerabilities', m.vulnerabilities], ['Immunities', m.immunities], ['Gear', m.gear], ['Senses', m.senses], ['Languages', m.languages], ['CR', m.cr]])
     ].filter(Boolean).join('\n'),

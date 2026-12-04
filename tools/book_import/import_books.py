@@ -14,6 +14,7 @@ import pymupdf
 
 import survey
 from text_clean import clean_entries, repair_names
+from make_beasts import make_beasts
 from parsers.classes import letters, parse_class, slug
 from parsers.conditions import parse_conditions
 from parsers.artificer import parse_artificer, register_multiclass
@@ -102,6 +103,8 @@ def main():
         (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
         (ROOT / "data-pack" / args.book / "monsters.json").write_text(json.dumps(monsters, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"Monsters: {len(monsters)} parsed, {sum(1 for x in monsters if x['source']['flags'])} flagged")
+        if args.book == "mm":
+            make_beasts(ROOT)
     if kind in ("", "magicitems") and "magic_items" in sections:
         mi = sections["magic_items"]
         magic, mi_fixes = parse_magic_items(ROOT / "ocr-cache", args.book, book["ruleset"], mi["first"], mi["last"])

@@ -5,6 +5,7 @@
 // in play. Anything that can be worked out (modifiers, save DC, passive
 // Perception) is calculated by the functions in src/shared/rules.
 
+import type { MonsterStats } from '../rules/encounter'
 import type { Activation, Duration, Modifier, RestType, Trigger } from './effects'
 
 export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'
@@ -50,6 +51,9 @@ export interface CharacterFile {
   // Artificer infusions known; itemRowId is the inventory row infused, if any. Missing on older files.
   infusions?: { id: string; infusionId: string; name: string; itemRowId: string | null }[]
   coins: Coins
+  // Familiars, mounts, spirits; and a Druid's known Wild Shape forms. Missing on older files.
+  companions?: Companion[]
+  knownForms?: MonsterStats[]
 
   defenses: { resistances: string[]; immunities: string[]; vulnerabilities: string[] }
   senses: string[]
@@ -176,6 +180,16 @@ export interface InventoryItem {
   attuned: boolean
   notes: string
   charges?: { max: number; used: number; resetOn: RestType | 'none' }
+}
+
+export interface Companion {
+  id: string
+  name: string
+  block: MonsterStats | null // null for one typed by hand
+  hpMax: number
+  hpCurrent: number
+  conditions: string[]
+  notes: string
 }
 
 export interface Coins {

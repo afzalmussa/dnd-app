@@ -214,6 +214,8 @@ export interface AppApi {
   listFeats(): Promise<FeatInfo[]>
   listInfusions(): Promise<InfusionInfo[]>
   listConditions(): Promise<ConditionInfo[]>
+  // Beast stat blocks, for companions and Wild Shape; both builds have them.
+  listBeasts(): Promise<import('./rules/encounter').MonsterStats[]>
   getClassData(): Promise<{ classes: unknown[]; subclasses: unknown[]; multiclass: unknown }>
   listSpells(): Promise<SpellInfo[]>
   listItems(): Promise<ItemInfo[]>

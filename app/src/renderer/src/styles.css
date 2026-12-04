@@ -344,6 +344,8 @@ label:has(> input[type='radio']), label:has(> input[type='checkbox']) { flex-dir
 .stat-block { border: 1px solid var(--accent-dim); background: var(--panel-alt); padding: 0.7rem 0.9rem; }
 .stat-block h3 { margin: 0; } .stat-block h4 { margin: 0.6rem 0 0.2rem; border-bottom: 1px solid var(--accent-dim); }
 .stat-block p { margin: 0.25rem 0; }
+.beast-matches { max-height: 12rem; overflow-y: auto; }
+.wild-form { max-height: 70vh; overflow-y: auto; margin-bottom: 0.75rem; }
 .ability-table { border-collapse: collapse; margin: 0.4rem 0; } .ability-table th, .ability-table td { padding: 0.1rem 0.6rem; text-align: center; }
 .tracker-bar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem; }
 .tracker-table { width: 100%; border-collapse: collapse; } .tracker-table td { border-bottom: 1px solid var(--line); padding: 0.3rem; vertical-align: top; }

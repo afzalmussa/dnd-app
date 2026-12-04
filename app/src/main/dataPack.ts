@@ -9,6 +9,7 @@ import type { ConditionInfo, FeatInfo, InfusionInfo, ItemInfo, SpellInfo } from 
 import { parsePounds } from '../shared/rules/carrying'
 import { chargesInText } from '../shared/rules/charges'
 import { mergeEntries } from '../shared/rules/contentMerge'
+import type { MonsterStats } from '../shared/rules/encounter'
 import { PLAYER_EDITION } from './edition'
 import { readPackList } from './packList'
 import { loadUserEntries, PACK_FILE, type ContentKind } from './userContent'
@@ -70,6 +71,11 @@ export function listFeats(): FeatInfo[] {
 
 export function listInfusions(): InfusionInfo[] {
   return readPackList(dataPackFolder(), 'tce/infusions.json') as InfusionInfo[]
+}
+
+// The only monster stat blocks the players' build ships (made by tools/book_import/make_beasts.py).
+export function listBeasts(): MonsterStats[] {
+  return readPackList(dataPackFolder(), 'beasts/beasts.json') as MonsterStats[]
 }
 
 export function listConditions(): ConditionInfo[] {

@@ -390,18 +390,24 @@ test('the DM searches with Ctrl+K and no character open, and finds monsters and 
   await app.close()
 })
 
-test("the players' build searches the books but has no monsters, and shows condition rules on the sheet", async () => {
-  test.setTimeout(180_000)
-  // A real players' build, given the whole data pack, so only the build itself keeps monsters out.
+// A real players' build, given the whole data pack, so only the build itself keeps monsters out. Built once per run.
+let built = ''
+function playerBuild(): string {
+  if (built) return built
   const out = join(process.cwd(), 'test-results', 'player-build')
   execSync(`npx electron-vite build --outDir "${out}"`, { env: { ...process.env, VITE_EDITION: 'player', MAIN_VITE_EDITION: 'player' }, stdio: 'pipe' })
   cpSync(join(process.cwd(), '..', 'data-pack'), join(out, 'data-pack'), { recursive: true })
+  return (built = join(out, 'main', 'index.js'))
+}
+
+test("the players' build searches the books but has no monsters, and shows condition rules on the sheet", async () => {
+  test.setTimeout(180_000)
   const barbarian = {
     schemaVersion: 1, id: 'e2eprone', name: 'Test Barbarian',
     manualValues: { classes: [{ name: 'Barbarian', subclass: '', level: 1, hitDie: 12 }], maxHp: 14, proficiencyBonus: 2, armorClass: 14, speed: 30, initiativeBonus: 0 },
     state: { hpCurrent: 14, conditions: ['Prone'] }
   }
-  const { app, page } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-barbarian-e2epro.json'), JSON.stringify(barbarian)), 'Test Barbarian', join(out, 'main', 'index.js'))
+  const { app, page } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-barbarian-e2epro.json'), JSON.stringify(barbarian)), 'Test Barbarian', playerBuild())
   await expect(page.locator('.app-name')).toHaveText('Heroes Toolbox')
   await expect(page.locator('.tag', { hasText: 'Prone' })).toHaveAttribute('title', /Restricted Movement\./)
   await page.getByRole('button', { name: 'Search' }).click()
@@ -413,5 +419,41 @@ test("the players' build searches the books but has no monsters, and shows condi
   await expect(page.locator('.search-results li').first()).toBeVisible()
   await expect(results.filter({ hasText: 'monster' })).toHaveCount(0)
   await expect(results.filter({ hasText: /^Goblin Warrior/ })).toHaveCount(0)
+  await app.close()
+})
+
+test("in the players' build a companion keeps its HP, and a Druid's known form spends a Wild Shape use", async () => {
+  test.setTimeout(180_000)
+  const druid = {
+    schemaVersion: 1, id: 'e2edruid', name: 'Test Druid',
+    manualValues: { classes: [{ name: 'Druid', subclass: '', level: 2, hitDie: 8 }], maxHp: 15, proficiencyBonus: 2, armorClass: 14, speed: 30, initiativeBonus: 0 },
+    customEffects: [{ id: 'w', name: 'Wild Shape', kind: 'feature', source: 'Druid 2', description: 'Test shape rules.', activation: 'bonus', active: true, uses: { max: 1, used: 0, resetOn: 'long' }, modifiers: [], triggers: [], duration: { type: 'permanent' } }],
+    state: { hpCurrent: 15 }
+  }
+  const file = 'test-druid-e2edru.json'
+  const { app, page, root } = await launch('player', (r) => writeFileSync(join(r, 'characters', file), JSON.stringify(druid)), 'Test Druid', playerBuild())
+  await page.getByRole('tab', { name: 'Companions' }).click()
+  await page.getByLabel('Add a beast').fill('cat')
+  await page.locator('.beast-matches button', { hasText: /^Cat / }).click()
+  const cat = page.locator('.companion')
+  await cat.getByPlaceholder('amount').fill('1')
+  await cat.getByRole('button', { name: 'Damage' }).click()
+  await expect(cat.locator('.companion-hp')).toHaveText('HP 1 /')
+  await page.getByLabel('Add a known form').fill('wolf')
+  await page.locator('.beast-matches button', { hasText: /^Wolf / }).click()
+  await page.getByRole('button', { name: 'Use form' }).click()
+  const form = page.getByRole('complementary', { name: 'Wild Shape form' })
+  await expect(form).toContainText('Test shape rules.')
+  await expect(page.getByText('Wild Shape (0 / 1 uses left)')).toBeVisible()
+  await page.getByRole('button', { name: 'Use form' }).click()
+  await expect(page.getByRole('alert')).toHaveText('No Wild Shape uses left.')
+  await page.screenshot({ path: 'test-results/companions.png', fullPage: true })
+  await page.getByRole('tab', { name: 'Combat' }).click()
+  await expect(form).toContainText('Wolf')
+  await expect.poll(() => JSON.parse(readFileSync(join(root, 'characters', file), 'utf-8')).companions?.[0].hpCurrent).toBe(1)
+  await page.reload()
+  await page.locator('.picker-list li', { hasText: 'Test Druid' }).getByRole('button', { name: 'Open' }).click()
+  await page.getByRole('tab', { name: 'Companions' }).click()
+  await expect(cat.locator('.companion-hp')).toHaveText('HP 1 /')
   await app.close()
 })

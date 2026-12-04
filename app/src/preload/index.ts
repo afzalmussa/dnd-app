@@ -55,6 +55,7 @@ const api: AppApi = {
   listFeats: () => ipcRenderer.invoke('listFeats'),
   listInfusions: () => ipcRenderer.invoke('listInfusions'),
   listConditions: () => ipcRenderer.invoke('listConditions'),
+  listBeasts: () => ipcRenderer.invoke('listBeasts'),
   getClassData: () => ipcRenderer.invoke('getClassData'),
   listSpells: () => ipcRenderer.invoke('listSpells'),
   listItems: () => ipcRenderer.invoke('listItems'),

@@ -16,7 +16,7 @@ SIZES = "Tiny|Small|Medium|Large|Huge|Gargantuan"
 TYPE_LINE = re.compile(rf"^({SIZES})(?: or ({SIZES}))?\s+([A-Za-z ,()/-]+?),\s+([A-Za-z ,()/-]+)$")
 FURNITURE = [re.compile(p) for p in (
     r"^\d+/\d+/\d+, \d+:\d+ [AP]M$", r"^Monster Manual$", r"^https?://\S+$", r"^\d+/\d+$", r"^ARTIST: .*$",
-    r"^[A-Z][A-Z' ,-]{3,}$")]  # an illustration caption such as "GIANT SQUID"
+    r"^[A-Z][A-Z'’ ,-]{3,}$")]  # an illustration caption such as "GIANT SQUID"
 ABILITIES = ["str", "dex", "con", "int", "wis", "cha"]
 LABELS = ["Skills", "Resistances", "Vulnerabilities", "Immunities", "Gear", "Senses", "Languages", "CR"]
 SECTIONS = {"Traits": "traits", "Actions": "actions", "Bonus Actions": "bonusActions", "Reactions": "reactions",
@@ -52,6 +52,20 @@ def split_entries(block):
         else:
             entries.append({"name": "", "text": line})
     return [{**e, "text": re.sub(r"(\w)- (\w)", r"\1\2", e["text"])} for e in entries]
+
+
+def trim_flavour(lines):
+    """Cuts what the page prints after a stat block: a quotation with its '—Name' line, or the '↑' links that lead
+    on to other text (after the last animal that is an appendix and the credits)."""
+    for i, line in enumerate(lines):
+        if line == "↑":
+            return lines[:i]
+        if i and re.match(r"—[A-Z]", line):
+            start = i - 1  # the quotation's last line; the ones above it that fill the page width belong to it too
+            while start and len(lines[start - 1]) > 110 and not lines[start - 1].endswith("."):
+                start -= 1
+            return lines[:start]
+    return lines
 
 
 def parse_block(lines, page):
@@ -119,7 +133,7 @@ def parse_block(lines, page):
     # sections of text
     sections = {v: [] for v in SECTIONS.values()}
     current = None
-    for l in lines[stop:]:
+    for l in trim_flavour(lines[stop:]):
         if l in SECTIONS:
             current = SECTIONS[l]
         elif current:

@@ -298,7 +298,7 @@ function featEffect(name: string, source: string, text: string, kind: CustomEffe
   return { id: newId(), name, kind, source, description: text, activation: 'passive', active: true, uses: null, modifiers: [], triggers: [], duration: { type: 'permanent' } }
 }
 
-const USES_COLUMN: Record<string, string> = { rage: 'Rages', 'channel divinity': 'Channel Divinity', 'wild shape': 'Wild Shape', 'second wind': 'Second Wind', 'bardic inspiration': 'Bardic Die', 'sorcery points': 'Sorcery Points', 'font of magic': 'Sorcery Points' }
+const USES_COLUMN: Record<string, string> = { rage: 'Rages', 'channel divinity': 'Channel Divinity', 'wild shape': 'Wild Shape', 'order wild shape': 'Wild Shape', 'second wind': 'Second Wind', 'bardic inspiration': 'Bardic Die', 'sorcery points': 'Sorcery Points', 'font of magic': 'Sorcery Points' }
 
 export function classFeatureEffect(className: string, f: FeatureData, row: ProgressionRow | undefined): CustomEffect {
   const effect = featEffect(f.name, `${className} ${f.level} (2024)`, f.text)
