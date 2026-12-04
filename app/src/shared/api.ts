@@ -22,6 +22,7 @@ export interface ItemInfo {
   mastery: string | null // weapon mastery property, for weapons
   rarity: string | null // magic items
   attunement: boolean // magic items that need attunement
+  charges: number | null // maximum charges, when the item text prints a number
   cost: string | null
   book: string
   ruleset: string

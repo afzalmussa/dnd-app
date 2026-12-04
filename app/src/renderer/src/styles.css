@@ -172,6 +172,7 @@ td { padding: 0.25rem; border-bottom: 1px solid var(--panel-alt); vertical-align
 .roll-box .num-input { width: 5.5rem; }
 .inventory .text-input { width: 100%; }
 .inventory .num-input { width: 4rem; }
+.item-charges { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.3rem; }
 .inventory-totals { display: flex; gap: 1.5rem; margin-top: 0.5rem; color: var(--muted); }
 .coins { display: flex; gap: 0.75rem; }
 
@@ -321,6 +322,8 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .wiki-read blockquote.callout { border-left-color: var(--accent-dim); background: var(--panel-alt); }
 .conflict { background: #3a2a10; border: 1px solid #e0b050; padding: 0.5rem 0.8rem; margin: 0.5rem 0; }
 .modal.ask { width: min(420px, 92vw); gap: 0.6rem; }
+.modal.levelup.recharge { width: min(480px, 92vw); }
+.recharge label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0.4rem 0; }
 
 /* A radio button or checkbox sits beside its text, not above it. */
 label:has(> input[type='radio']), label:has(> input[type='checkbox']) { flex-direction: row; align-items: center; gap: 0.4rem; }

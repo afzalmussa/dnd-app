@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FeatInfo, ItemInfo, SpellInfo } from '../shared/api'
 import { parsePounds } from '../shared/rules/carrying'
+import { chargesInText } from '../shared/rules/charges'
 import { mergeEntries } from '../shared/rules/contentMerge'
 import { PLAYER_EDITION } from './edition'
 import { loadUserEntries, PACK_FILE, type ContentKind } from './userContent'
@@ -27,7 +28,7 @@ interface RawItem {
 }
 
 export function listItems(): ItemInfo[] {
-  return mergedContent('item').map((raw: RawItem & { weapon?: { mastery: string | null }; magic?: { rarity: string }; attunement?: boolean }) => ({
+  return mergedContent('item').map((raw: RawItem & { weapon?: { mastery: string | null }; magic?: { rarity: string }; attunement?: boolean; text?: string }) => ({
     id: raw.id,
     name: raw.name,
     category: raw.category,
@@ -35,6 +36,7 @@ export function listItems(): ItemInfo[] {
     mastery: raw.weapon?.mastery ?? null,
     rarity: raw.magic?.rarity ?? null,
     attunement: !!raw.attunement,
+    charges: chargesInText(raw.text ?? ''),
     cost: raw.cost,
     book: raw.source.book,
     ruleset: raw.source.ruleset

@@ -301,3 +301,32 @@ test('casting spends a slot and tracks concentration through damage', async () =
   await expect(page.locator('.concentration-bar')).toHaveCount(0)
   await app.close()
 })
+
+test('item charges are regained by a typed amount after a long rest, and only 3 items attune', async () => {
+  const item = (id: string, extra: object) => ({ id, itemId: null, name: id, quantity: 1, weight: 0, equipped: false, attuned: false, notes: '', ...extra })
+  const wizard = {
+    schemaVersion: 1, id: 'e2echarge', name: 'Test Wizard',
+    manualValues: { classes: [{ name: 'Wizard', subclass: '', level: 3, hitDie: 6 }], maxHp: 20, proficiencyBonus: 2, armorClass: 12, speed: 30, initiativeBonus: 0 },
+    inventory: [item('Test wand', { charges: { max: 7, used: 0, resetOn: 'long' } }), item('One', { attuned: true }), item('Two', { attuned: true }), item('Three', { attuned: true })],
+    state: { hpCurrent: 20 }
+  }
+  const { app, page } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-wizard-e2echa.json'), JSON.stringify(wizard)), 'Test Wizard')
+  await page.getByRole('tab', { name: 'Inventory' }).click()
+  const wand = page.locator('table.inventory tbody tr').first()
+  await wand.locator('.pip').nth(4).click()
+  await expect(wand.locator('.pip.used')).toHaveCount(5)
+  await wand.locator('input[type="checkbox"]').nth(1).click()
+  await expect(page.getByRole('alert')).toHaveText('Only 3 items can be attuned.')
+  await expect(wand.locator('input[type="checkbox"]').nth(1)).not.toBeChecked()
+  page.on('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Long Rest' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Regain charges' })
+  await dialog.getByPlaceholder('All').fill('3')
+  await page.screenshot({ path: 'test-results/recharge.png' })
+  await dialog.getByRole('button', { name: 'Regain' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(wand.locator('.pip.used')).toHaveCount(2)
+  await page.screenshot({ path: 'test-results/charges.png' })
+  await app.close()
+})
+

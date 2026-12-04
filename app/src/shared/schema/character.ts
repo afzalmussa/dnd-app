@@ -153,6 +153,7 @@ export interface InventoryItem {
   equipped: boolean
   attuned: boolean
   notes: string
+  charges?: { max: number; used: number; resetOn: RestType | 'none' }
 }
 
 export interface Coins {

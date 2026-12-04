@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { formatBonus, initiativeBonus } from '../../../shared/rules/abilities'
 import { concentrationDC } from '../../../shared/rules/casting'
+import { itemsToRecharge } from '../../../shared/rules/charges'
 import { applyDamage, applyHealing, deathSaveResult, gainTempHp } from '../../../shared/rules/hitPoints'
 import { healTrigger } from '../../../shared/rules/effects'
 import { longRest, shortRest, spendHitDie } from '../../../shared/rules/rest'
@@ -13,6 +14,7 @@ import { RollBox } from '../common/RollBox'
 import { LevelUpWizard } from '../levelup/LevelUpWizard'
 import { useSheet } from '../SheetContext'
 import { ConcentrationBar } from './ConcentrationBar'
+import { RechargeDialog } from './RechargeDialog'
 import { resizeImage } from './portrait'
 import { SheetCheck } from './SheetCheck'
 
@@ -24,6 +26,8 @@ export function TopBar() {
   const [checking, setChecking] = useState(false)
   const [fileNote, setFileNote] = useState('')
   const [saves, setSaves] = useState<number[]>([]) // concentration save DCs still to be resolved, oldest first
+  const [recharging, setRecharging] = useState<string[]>([]) // item rows to ask about after a rest
+  useEffect(() => setRecharging([]), [character.id])
   const max = maxHp(character)
   const state = character.state
   useEffect(() => setSaves([]), [character.id, state.concentration?.spellEntryId])
@@ -49,6 +53,12 @@ export function TopBar() {
       if (kind === 'temp') gainTempHp(c, amount)
     })
     setAmount(null)
+  }
+
+  // Resting never changes charges itself: the player says how many each item regained.
+  function rest(kind: 'short' | 'long') {
+    setRecharging(itemsToRecharge(character, kind).map((i) => i.id))
+    update((c) => (kind === 'long' ? longRest(c, max) : shortRest(c)))
   }
 
   async function saveSheet(run: () => Promise<string | null>, done: string) {
@@ -165,15 +175,16 @@ export function TopBar() {
         ))}
         {levelingUp && <LevelUpWizard onClose={() => setLevelingUp(false)} />}
         {checking && <SheetCheck onClose={() => setChecking(false)} />}
+        {recharging.length > 0 && <RechargeDialog ids={recharging} onClose={() => setRecharging([])} />}
         <div className="rest-buttons">
           <button onClick={() => setLevelingUp(true)} title="Guided level up: hit points, features, subclass, spells, feats">Level up</button>
-          <button onClick={() => update(shortRest)} title="Resets features that recharge on a short rest">
+          <button onClick={() => rest('short')} title="Resets features that recharge on a short rest">
             Short Rest
           </button>
           <button
             onClick={() => {
               if (confirm('Take a long rest? HP, hit dice, spell slots and features reset.')) {
-                update((c) => longRest(c, max))
+                rest('long')
               }
             }}
           >
