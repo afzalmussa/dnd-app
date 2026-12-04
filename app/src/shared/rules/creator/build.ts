@@ -10,7 +10,8 @@ import { applyLevelUp, featEffect, planLevelUp, type ClassData, type LevelUpChoi
 import { spellKey } from '../spellData'
 import { markAlwaysPrepared } from '../spellPrep'
 import { increaseProblems, scoreProblems, withIncreases, type ScoreMethod } from './abilityScores'
-import { applyEquipment, parseEquipment } from './equipment'
+import { applyEquipment, parseEquipment, wornArmor } from './equipment'
+import { addPerLevelHp, APPLIED_FEATS, applyClassChoices, applyFeat, applyMartialArts, ARMOR_TOGGLE, classChoiceRequirements, featRequirements } from './grants'
 
 export interface CreatorData extends RulesData {
   species: SpeciesInfo[]
@@ -153,8 +154,24 @@ function grantSpell(c: CharacterFile, name: string, source: string, data: Creato
   notes.push(`${name} (${source}) is not in the spell data: it was added by name only.`)
 }
 
-// Everything the class's level 1 depends on: scores, proficiencies and spells already granted.
-function draft(choices: CreatorChoices, data: CreatorData): { c: CharacterFile; notes: string[] } {
+const hasTrait = (species: SpeciesInfo | undefined, name: string) => !!species?.traits.some((t) => t.level <= 1 && t.name === name)
+
+const picksUnder = (choices: CreatorChoices, prefix: string): Record<string, string[]> =>
+  Object.fromEntries(Object.entries(choices.picks).flatMap(([id, v]) => (id.startsWith(prefix) ? [[id.slice(prefix.length), v]] : [])))
+
+// The feats the character starts with, from the background and from Versatile, with any spell list already fixed.
+function startingFeats(choices: CreatorChoices, data: CreatorData) {
+  const s = selected(choices, data)
+  const sources = [
+    { key: 'background', id: s.background && (s.background.originFeatId ?? choices.picks['background.feat']?.[0]), fixed: s.background?.originFeatChoice ?? null },
+    { key: 'species', id: hasTrait(s.species, 'Versatile') ? choices.speciesPicks.feat : undefined, fixed: null }
+  ]
+  return sources.flatMap(({ key, id, fixed }) => (id ? [{ key, id, fixed, name: data.feats.find((f) => f.id === id)?.name ?? id }] : []))
+}
+
+// Everything the class's level 1 depends on: scores, proficiencies, spells already granted, and the choices
+// of feats and class orders. Each of those is asked for without the spells granted before it.
+function draft(choices: CreatorChoices, data: CreatorData): { c: CharacterFile; notes: string[]; requirements: CreatorRequirement[] } {
   const s = selected(choices, data)
   const notes: string[] = []
   const c = createBlankCharacter()
@@ -190,7 +207,39 @@ function draft(choices: CreatorChoices, data: CreatorData): { c: CharacterFile; 
     const name = f.text.match(/always have the ([^.]+?) spell prepared/i)?.[1]
     if (name) grantSpell(c, name, s.cls!.name, data, notes)
   }
-  return { c, notes }
+
+  const requirements: CreatorRequirement[] = []
+  // Adds the requirements under their prefix and returns the picks that are still allowed.
+  const offer = (prefix: string, list: CreatorRequirement[]) => {
+    const known = new Set(c.spells.map((x) => spellKey(x.name)))
+    return Object.fromEntries(list.map((r) => {
+      const options = r.step === 'spells' ? r.options.filter((o) => !known.has(spellKey(o.label))) : r.options
+      requirements.push({ ...r, id: prefix + r.id, options })
+      return [r.id, (choices.picks[prefix + r.id] ?? []).filter((v) => options.some((o) => o.id === v))]
+    }))
+  }
+  const manual = (what: string, name: string) => {
+    if (!APPLIED_FEATS.includes(name)) notes.push(`${what} ${name}: recorded as a feature. Apply its benefits by hand.`)
+  }
+  const lists: string[] = [] // Magic Initiate may be taken twice, with different lists
+  for (const feat of startingFeats(choices, data)) {
+    const prefix = `feat.${feat.key}.`
+    const raw = picksUnder(choices, prefix)
+    const list = feat.fixed ?? raw.list?.find((l) => !lists.includes(l))
+    const asked = featRequirements(feat.name, feat.fixed, data, { ...raw, list: list ? [list] : [] })
+    const picks = offer(prefix, asked.map((r) => (r.id === 'list' ? { ...r, options: r.options.filter((o) => !lists.includes(o.id)) } : r)))
+    applyFeat(c, feat.name, { ...picks, list: list && feat.name === 'Magic Initiate' ? [list] : [] }, data)
+    if (list) lists.push(list)
+    manual('Origin feat', feat.name)
+  }
+  if (hasTrait(s.species, 'Dwarven Toughness')) addPerLevelHp(c, 'Dwarven Toughness')
+  if (s.cls) {
+    const { spellbook: _later, ...picks } = offer('class.', classChoiceRequirements(s.cls, data, picksUnder(choices, 'class.')))
+    applyClassChoices(c, s.cls, picks, data)
+    const style = data.feats.find((f) => f.id === picks.style?.[0])
+    if (style) manual('Fighting Style', style.name)
+  }
+  return { c, notes, requirements }
 }
 
 function fromPlan(req: Requirement): CreatorRequirement {
@@ -216,6 +265,16 @@ export function creatorRequirements(choices: CreatorChoices, data: CreatorData):
   if (s.species) {
     if (s.species.sizeOptions.length > 1) ask('species.size', 'species', 'Choose your size', 1, s.species.sizeOptions.map(named))
     for (const ch of s.species.choices) ask(`species.${ch.id}`, 'species', ch.prompt, 1, ch.options.map((o) => ({ id: o.id, label: o.name, detail: o.text })))
+    const skillTrait = s.species.traits.find((t) => t.level <= 1 && (t.name === 'Skillful' || t.name === 'Keen Senses'))
+    if (skillTrait) {
+      const listed = SKILLS.filter((k) => new RegExp(`\\b${k.name}\\b`).test(skillTrait.text))
+      ask('species.skills', 'species', `${skillTrait.name}: choose a skill`, 1, (listed.length ? listed : SKILLS).map((k) => ({ id: k.id, label: k.name })))
+    }
+    if (hasTrait(s.species, 'Versatile')) {
+      const had = startingFeats(choices, data).find((f) => f.key === 'background')?.id
+      const feats = data.feats.filter((f) => f.category === 'Origin' && (f.id !== had || /\brepeatable\b/i.test(f.text)))
+      ask('species.feat', 'species', 'Versatile: choose an Origin feat', 1, feats.map((f) => ({ id: f.id, label: f.name, detail: f.text })))
+    }
     if (s.species.spellAbilityOptions.length > 1) {
       ask('species.spellAbility', 'species', `Spellcasting ability for your ${s.species.name} spells`, 1, s.species.spellAbilityOptions.map((a) => ({ id: a, label: abilityName(a) })))
     }
@@ -251,7 +310,19 @@ export function creatorRequirements(choices: CreatorChoices, data: CreatorData):
     if (row) ask(`${side}.equipmentTool`, side === 'class' ? 'class' : 'skills', `Equipment: choose your ${row.name.replace(ANY_TOOL, '').trim()}`, 1, toolPool(row.name).map(named))
   }
 
-  if (s.cls && hasLevelOne(s.cls)) out.push(...planLevelUp(draft(choices, data).c, s.cls, data).requirements.map(fromPlan))
+  const start = draft(choices, data)
+  out.push(...start.requirements)
+  if (s.cls && hasLevelOne(s.cls)) {
+    const asked = new Set(start.requirements.map((r) => r.id))
+    // These features have real choices above, so planLevelUp's written note for them is dropped.
+    const replaced = s.features.filter((f) => (f.name === 'Fighting Style' && asked.has('class.style')) || (/ Order$/.test(f.name) && asked.has('class.order')))
+      .map((f) => `${s.cls!.id}.1.choice.${f.id}`)
+    const book = asked.has('class.spellbook') ? new Set(choices.picks['class.spellbook']) : null
+    for (const r of planLevelUp(start.c, s.cls, data).requirements.filter((x) => !replaced.includes(x.id)).map(fromPlan)) {
+      // A spellbook caster prepares from the book.
+      out.push(book && r.id === `${s.cls.id}.1.prepared` ? { ...r, options: r.options.filter((o) => book.has(o.id)) } : r)
+    }
+  }
   return out
 }
 
@@ -265,8 +336,8 @@ export function pruneChoices(choices: CreatorChoices, data: CreatorData): Creato
   const allowed = found.background?.abilityOptions
   p.increases = Object.fromEntries(Object.entries(p.increases).filter(([a, n]) => n && allowed && (!allowed.length || allowed.includes(a as Ability))))
 
-  // Twice: expertise and spell lists depend on skills and species picks that the first pass may drop.
-  for (let pass = 0; pass < 2; pass++) {
+  // Repeated: expertise and spell lists depend on picks an earlier pass may drop (a feat, then its spells, then the class's).
+  for (let pass = 0; pass < 3; pass++) {
     const reqs = new Map(creatorRequirements(p, data).map((r) => [r.id, r]))
     const stored = [...Object.keys(LISTS), ...Object.keys(SINGLES), ...Object.keys(p.speciesPicks).map((k) => `species.${k}`), ...Object.keys(p.picks)]
     for (const id of stored) {
@@ -313,13 +384,19 @@ export function creationProblems(choices: CreatorChoices, data: CreatorData): st
       }
     }
   }
+  const featPicks = startingFeats(p, data).map((f) => ({
+    source: `your ${f.name} feat`, ids: [...(p.picks[`feat.${f.key}.skills`] ?? []), ...(p.picks[`feat.${f.key}.tools`] ?? [])]
+  }))
+  const isSkill = (id: string) => SKILLS.some((k) => k.id === id)
   twice('skill', [
     ['your background', (s.background?.skillProficiencies ?? []).flatMap((n) => skillByName(n)?.id ?? [])],
-    ['your class skills', p.skills], ['your species', p.speciesSkills]
+    ['your class skills', p.skills], ['your species', p.speciesSkills],
+    ...featPicks.map((f): [string, string[]] => [f.source, f.ids.filter(isSkill)])
   ], skillName)
   twice('tool', [
     ['your background', [...s.backgroundTools.fixed, p.backgroundTool].filter(Boolean)],
-    ['your class', [...s.classTools.fixed.filter((t) => !s.doubledTools.includes(t)), ...p.classTools, ...(p.picks['class.toolReplacement'] ?? [])]]
+    ['your class', [...s.classTools.fixed.filter((t) => !s.doubledTools.includes(t)), ...p.classTools, ...(p.picks['class.toolReplacement'] ?? [])]],
+    ...featPicks.map((f): [string, string[]] => [f.source, f.ids.filter((id) => !isSkill(id))])
   ], (t) => t)
   twice('language', [['your species step', p.languages], ['your class', p.picks['class.language'] ?? []]], (l) => l)
 
@@ -349,13 +426,15 @@ export function createCharacter(choices: CreatorChoices, data: CreatorData): { c
   }
   const c = applyLevelUp(start.c, plan, levelChoices, cls).character
   // Level 1 is not a level up: the full hit die, and nothing to undo.
-  c.manualValues.maxHp = Math.max(1, plan.hitDie + mod(c, 'con'))
+  const extraHp = (c.creator?.perLevelHp ?? []).reduce((sum, x) => sum + x.hp, 0)
+  c.manualValues.maxHp = Math.max(1, plan.hitDie + mod(c, 'con')) + extraHp
   c.state.hpCurrent = c.manualValues.maxHp
   c.levels[0].hp = { method: 'max', value: plan.hitDie }
   delete c.levelUndo
 
   const size = p.size || species.sizeOptions[0]
-  c.creator = { speciesChoices: { ...p.speciesPicks, size } }
+  c.creator = { ...c.creator, speciesChoices: { ...p.speciesPicks, size } }
+  applyClassChoices(c, cls, { spellbook: p.picks['class.spellbook'] ?? [] }, data)
   c.speciesId = species.id
   c.speciesName = species.name
   c.backgroundId = background.id
@@ -369,7 +448,12 @@ export function createCharacter(choices: CreatorChoices, data: CreatorData): { c
   const speciesAbility = (p.speciesPicks.spellAbility as Ability) || species.spellAbilityOptions[0]
   const pact = cls.progression.some((r) => r.level === 1 && 'Cantrips' in r.columns) ? cls.primaryAbilities?.[0] : undefined // Pact Magic has no ability field
   const classAbility = cls.spellcasting?.ability ?? pact
-  c.spellcasting.ability = classAbility ?? (c.spells.length ? speciesAbility ?? null : null)
+  const feats = startingFeats(p, data)
+  const featAbilities = feats.flatMap((f) => (p.picks[`feat.${f.key}.ability`]?.[0] as Ability | undefined) ?? [])
+  c.spellcasting.ability = classAbility ?? (c.spells.length ? speciesAbility ?? featAbilities[0] ?? null : null)
+  for (const other of unique(featAbilities).filter((a) => a !== c.spellcasting.ability)) {
+    notes.push(`Magic Initiate spells use ${abilityName(other)}; the sheet's spellcasting ability is ${abilityName(c.spellcasting.ability ?? '')}.`)
+  }
   if (classAbility && !c.spellcasting.slotsMax.some((n) => n > 0)) notes.push(`The book data has no level 1 spell slots for ${cls.name}: set them on the Spells tab.`)
 
   const traitSource = `${species.name} (${species.legacy ? 'legacy' : '2024'})`
@@ -385,12 +469,9 @@ export function createCharacter(choices: CreatorChoices, data: CreatorData): { c
   for (const ch of species.choices) if (!level1.some((t) => t.name === ch.prompt)) trait(ch.prompt, picked(ch.prompt).trim())
 
   c.origin.backgroundIncreases = { ...p.increases }
-  const featId = background.originFeatId ?? p.picks['background.feat'][0]
-  const feat = data.feats.find((f) => f.id === featId)
-  const list = background.originFeatChoice
-  c.origin.originFeat = feat ? `${feat.name}${list ? ` (${list})` : ''}` : featId
-  c.customEffects.push(featEffect(feat?.name ?? featId, feat ? `Feat (${feat.book})` : background.name, `${list ? `Chosen list: ${list}.\n\n` : ''}${feat?.text ?? ''}`))
-  notes.push(`Origin feat ${c.origin.originFeat}: recorded as a feature. Apply its benefits by hand.`)
+  const origin = feats.find((f) => f.key === 'background')!
+  const list = origin.fixed ?? p.picks['feat.background.list']?.[0]
+  c.origin.originFeat = `${origin.name}${list ? ` (${list})` : ''}`
   if (background.grantedFeat) {
     const granted = data.feats.find((f) => spellKey(f.name) === spellKey(background.grantedFeat!))
     c.customEffects.push(featEffect(background.grantedFeat, `${background.name} (legacy)`, granted?.text ?? `Granted by the ${background.name} background. See its book for the rules.`))
@@ -406,6 +487,11 @@ export function createCharacter(choices: CreatorChoices, data: CreatorData): { c
     const { chosen } = equipmentOption(p, data, side)
     const tool = p.picks[`${side}.equipmentTool`]?.[0] ?? (side === 'class' ? p.classTools[0] : p.backgroundTool)
     if (chosen) applyEquipment(c, chosen, tool || undefined, data.items)
+  }
+  applyMartialArts(c, data.items)
+  if (c.customEffects.some((e) => e.modifiers.some((m) => m.when === ARMOR_TOGGLE))) {
+    c.state.toggles[ARMOR_TOGGLE] = wornArmor(c, data.items).some((a) => !a.bonus)
+    if (!c.state.toggles[ARMOR_TOGGLE]) notes.push(`Defense: switch on "${ARMOR_TOGGLE}" on the sheet when you put armor on.`)
   }
   return { character: c, notes }
 }

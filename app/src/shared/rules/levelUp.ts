@@ -354,6 +354,11 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
     changes.push(`Spell slots: ${plan.slots.filter((n) => n > 0).join('/') || 'none'}`)
   }
 
+  // Alert, as the creator applies it: the initiative bonus is the proficiency bonus.
+  if (c.creator) {
+    for (const m of c.customEffects.filter((e) => e.name === 'Alert').flatMap((e) => e.modifiers)) if (m.target === 'initiative') m.value = plan.proficiencyBonus
+  }
+
   // Features of this level
   const source = (lvl: number) => `${plan.className} ${lvl} (2024)`
   for (const f of plan.features) {

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { BackgroundInfo, FeatInfo, ItemInfo, SpeciesInfo, SpellInfo } from '../../src/shared/api'
 import { normalizeCharacter } from '../../src/shared/character'
+import { SKILLS } from '../../src/shared/coreRules'
 import {
   createCharacter, creationProblems, creatorRequirements, emptyChoices, pruneChoices, setEquipment, setPicks, type CreatorChoices, type CreatorData
 } from '../../src/shared/rules/creator/build'
@@ -81,11 +82,13 @@ function complete(change: Partial<CreatorChoices> = {}, data = DATA): CreatorCho
     ...change
   }
   c = setEquipment(setEquipment(c, 'class', 'A'), 'background', 'A')
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
     const bg = data.backgrounds.find((b) => b.id === c.backgroundId)
     for (const r of creatorRequirements(c, data)) {
       // Skips what something else already grants, as a player would have to.
-      const taken = r.id.startsWith('class.') ? [...(bg?.skillProficiencies ?? []), bg?.toolProficiency?.replace(/’/g, "'"), c.backgroundTool, ...c.languages] : []
+      const species = c.speciesSkills.map((id) => SKILLS.find((k) => k.id === id)?.name)
+      const own = r.id.startsWith('feat.') ? [...c.skills.map((id) => SKILLS.find((k) => k.id === id)?.name), ...c.classTools] : []
+      const taken = /^(class|feat)\.|^species\.skills$/.test(r.id) ? [...(bg?.skillProficiencies ?? []), bg?.toolProficiency?.replace(/’/g, "'"), c.backgroundTool, ...c.languages, ...own, ...(r.id === 'species.skills' ? [] : species)] : []
       const options = r.options.filter((o) => !taken.includes(o.label))
       if (r.count) c = setPicks(c, r.id, options.slice(0, r.count).map((o) => o.id))
     }
@@ -315,9 +318,11 @@ describe.skipIf(!existsSync(pack))('creating every class from the real data pack
         const bg = data.backgrounds[i]
         const choices = complete({ classId: cls.id, speciesId: sp.id, backgroundId: bg.id, increases: { [bg.abilityOptions[0]]: 2, [bg.abilityOptions[1]]: 1 } }, data)
         expect(creationProblems(choices, data), `${cls.name} ${sp.name} ${bg.name}`).toEqual([])
+        const featSkills = Object.entries(choices.picks).filter(([id]) => /^feat\..*\.skills$/.test(id))
+          .flatMap(([, v]) => v).filter((v) => SKILLS.some((k) => k.id === v)).length
         const { character: c } = createCharacter(choices, data)
         expect(c.proficiencies.savingThrows, cls.name).toHaveLength(2)
-        expect(Object.keys(c.proficiencies.skills).length, cls.name).toBe(cls.skillChoices!.count + 2)
+        expect(Object.keys(c.proficiencies.skills).length, cls.name).toBe(cls.skillChoices!.count + 2 + choices.speciesSkills.length + featSkills)
         expect(c.manualValues.maxHp, cls.name).toBeGreaterThan(0)
         if (['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard'].includes(cls.name)) expect(c.spellcasting.slotsMax[0], cls.name).toBe(2)
       }

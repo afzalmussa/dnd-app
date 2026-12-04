@@ -101,13 +101,18 @@ function addAttack(c: CharacterFile, item: ItemInfo): void {
   })
 }
 
-// Armor Class from worn armor and shield, or Unarmored Defense. Null when there is nothing to work from.
-export function armorClassFrom(c: CharacterFile, items: ItemInfo[]): number | null {
-  const worn = c.inventory
+// The armor and shields the character has equipped.
+export function wornArmor(c: CharacterFile, items: ItemInfo[]) {
+  return c.inventory
     .filter((row) => row.equipped)
     .map((row) => (items.find((i) => i.id === row.itemId) ?? findItem(row.name, items))?.armor)
     .filter((a) => a != null && typeof a.baseAC === 'number')
     .map((a) => a!)
+}
+
+// Armor Class from worn armor and shield, or Unarmored Defense. Null when there is nothing to work from.
+export function armorClassFrom(c: CharacterFile, items: ItemInfo[]): number | null {
+  const worn = wornArmor(c, items)
   const shield = Math.max(0, ...worn.filter((a) => a.bonus).map((a) => a.baseAC!))
   const dex = mod(c, 'dex')
   const body = worn.filter((a) => !a.bonus).map((a) => a.baseAC! + (a.addsDex ? Math.min(dex, a.dexCap ?? dex) : 0))

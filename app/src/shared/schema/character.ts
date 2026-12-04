@@ -37,7 +37,8 @@ export interface CharacterFile {
   levelUndo?: LevelSnapshot[]
 
   // Set on characters made with the creator: what was picked for the species, by choice id (also size and spellAbility).
-  creator?: { speciesChoices: Record<string, string> }
+  // perLevelHp: hit points a trait or feat adds again on every character level.
+  creator?: { speciesChoices: Record<string, string>; perLevelHp?: { name: string; hp: number }[] }
 
   // Hand-entered labels shown on the sheet until the links above are filled.
   speciesName: string
