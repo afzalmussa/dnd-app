@@ -67,6 +67,24 @@ Re-run the full import: `python tools\book_import\import_books.py --book phb24` 
 
 The Artificer (Tasha's, a legacy 2014 class) is imported by the `tce` run: its table, features, four Artificer Specialists and spell list. Its printed table loses a few "1" digits in the scan; those cells are filled from the Ranger and Paladin half-caster tables and listed in the report. Artificer spells it could not match (not yet imported, such as Longstrider and Expeditious Retreat) are flagged. Prepared spells follow the rule text (Intelligence modifier + half your levels, rounded up), not a table column.
 
+## Character creator
+
+**New character** (Characters) opens a guided creator: class and level, background, species, ability scores (standard array, point buy, or totals you rolled and type in), class choices, spells, equipment and review. It uses the 2024 Player's Handbook; legacy backgrounds and species are marked "(legacy)". **Blank sheet** makes an empty sheet to fill in by hand, which is also how to make an Artificer (not in the creator). With a starting level above 1, the level-up screens open after Create, one level at a time with **Next level** after each (you may pick another class). The character is saved after each level; if you close them, carry on later with **Level up**. Type extra gold or items for a higher starting level by hand.
+
+The creator needs the species, background and class data. After an app update that changes the import, run on the DM's PC `python tools\book_import\import_books.py --book phb24` (use `.venv\Scripts\python` if the venv is not active), then build again.
+
+Check the Review step's notes and the new features' text: these are recorded as text, for you to apply by hand.
+
+- Fighting Styles other than Defense; the Healer, Lucky, Savage Attacker and Tavern Brawler feats; parts of others (Alert's initiative swap, Crafter's discount and crafting, Musician's song, changing a Magic Initiate spell).
+- A legacy background's feat and languages, and the Thaumaturge or Magician skill bonus.
+- Eldritch Invocations and other written choices, which you type. The Fighting Style a Paladin or Ranger gets at level 2 is also a typed note.
+- A feat taken through Ability Score Improvement adds its text only (Tough on a character made in the creator also adds its hit points).
+
+Known limits:
+
+- Armor Class is stored as a fixed number: it does not follow later Dexterity, Constitution or Wisdom increases. The Defense "wearing armor" switch does not follow inventory changes.
+- A Monk's Martial Arts damage die on attack rows stays 1d6 at higher levels, and there is no Unarmed Strike row.
+
 ## At the table: sheet tools
 
 ### No dice
