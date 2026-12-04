@@ -119,7 +119,10 @@
       "BottLe, Glass": "Bottle, Glass",
       "Calt Rops": "Caltrops",
       "Diplomat's.Pack": "Diplomat's Pack",
-      "Spyglas S": "Spyglass"
+      "Spyglas S": "Spyglass",
+      "Martial Weapon Tra Ini Ng": "Martial Weapon Training",
+      "Medium Ar Mor Master": "Medium Armor Master",
+      "Blind Fw:,·N NG": "Blind Fighting"
     },
     "trait_box_repairs": {
       "Sh ield": "Shield",
@@ -202,7 +205,12 @@
     },
     "feats": {
       "first": 199,
-      "last": 210
+      "last": 210,
+      "text_repairs": {
+        "Strength 0 1•": "Strength or",
+        "Spellcast-ing": "Spellcasting",
+        "Level 4 +": "Level 4+"
+      }
     },
     "species": {
       "first": 185,

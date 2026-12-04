@@ -97,6 +97,8 @@ def clean_entry(entry, log, page=None):
                 if new != value:
                     log.append({"page": page, "rule": "stray-space-name", "before": value, "after": new})
                     entry[key] = new
+            elif key == "featuresPrinted":  # the class table names its features: clean them like the feature names
+                entry[key] = [clean_name(v) for v in value]
             elif key in TEXT_KEYS and isinstance(value, str):
                 new = fix_spacing(value)
                 if new != value:
@@ -130,6 +132,8 @@ def repair_names(entries, repairs, log):
                 e["id"] = ".".join(parts)
             if source.get("flags"):
                 source["flags"] = [f for f in source["flags"] if "name" not in f]
+        for row in e.get("progression", []):
+            row["featuresPrinted"] = [(repairs or {}).get(n, n) for n in row["featuresPrinted"]]
         for f in e.get("features", []):
             walk(f)
     for e in entries:

@@ -78,7 +78,7 @@ def main():
 
     feats, species, extras, extra_problems = [], [], [], {}
     if kind in ("", "feats") and "feats" in sections:
-        feats, f_fixes = parse_feats(ROOT / "ocr-cache", args.book, book["ruleset"], sections["feats"]["first"], sections["feats"]["last"])
+        feats, f_fixes = parse_feats(ROOT / "ocr-cache", args.book, book["ruleset"], sections["feats"]["first"], sections["feats"]["last"], sections["feats"].get("text_repairs"))
         clean_entries(feats, fixes)
         repair_names(feats, sections.get("name_repairs"), fixes)
         fixes += f_fixes

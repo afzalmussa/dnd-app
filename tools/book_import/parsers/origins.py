@@ -9,7 +9,8 @@ from ocr_fixes import fix_text
 from parsers.classes import letters, slug
 
 FOOTER = re.compile(r"^\W*\d+\W*$")
-FEAT_LINE = re.compile(r"^(Origin|General|Fighting Style|Epic Boon) Feat\s*(?:\((.*)\))?\s*$")
+# The category line under a feat name. The scan may add marks before it or split "Feat"; a long prerequisite wraps.
+FEAT_LINE = re.compile(r"^\W{0,4}(Origin|General|Fighting Style|Epic Boon) Fea ?t\b\s*(?:\((.*))?$")
 TRAIT_START = re.compile(r"^([A-Z][A-Za-z'’-]*(?: [A-Za-z'’-]+){0,4})\.\s+(\S.*)$")
 
 
@@ -48,28 +49,44 @@ def parse_prerequisite(text):
     """Keep the printed text; also pull out a level and ability minimums when they are plain."""
     if not text:
         return None
-    text = re.sub(r"^Prerequisite:\s*", "", text)
+    text = re.sub(r"^Pre[^:]{0,14}:\s*", "", text)  # the scan also garbles the word "Prerequisite"
     level = re.search(r"Level\s+(\d+)\+", text)
     abilities = re.findall(r"(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\s+(\d+)\+", text)
-    return {"printed": text, "level": int(level.group(1)) if level else None,
-            "abilities": {a.lower()[:3]: int(n) for a, n in abilities}}
+    out = {"printed": text, "level": int(level.group(1)) if level else None,
+           "abilities": {a.lower()[:3]: int(n) for a, n in abilities}}
+    either = re.search(r"((?:(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?:, or |, | or ))+\w+)\s+(\d+)\+", text)
+    if either:  # "Strength or Dexterity 13+": any one of them is enough
+        out["abilities"] = {a.lower()[:3]: int(either.group(2)) for a in re.split(r", or |, | or ", either.group(1))}
+        out["anyAbility"] = True
+    return out
 
 
-def parse_feats(cache_dir, book, ruleset, first, last):
+def parse_feats(cache_dir, book, ruleset, first, last, repairs=None):
     fixes = []
     lines, pages, ocr_pages = load_lines(cache_dir, book, first, last, fixes)
+    for read, printed in (repairs or {}).items():  # scan slips listed in sections.json
+        lines = [l.replace(read, printed) for l in lines]
     anchors = [i for i, l in enumerate(lines) if FEAT_LINE.match(l)]
     feats = []
     for n, a in enumerate(anchors):
         flags = []
-        m = FEAT_LINE.match(lines[a])
+        header, size = lines[a], 1
+        while header.count("(") > header.count(")") and size < 3 and a + size < len(lines):
+            header, size = f"{header} {lines[a + size]}", size + 1
+        m = FEAT_LINE.match(header)
+        prerequisite = (m.group(2) or "").strip()
+        if prerequisite:
+            if not prerequisite.endswith(")"):
+                flags.append("prerequisite has no closing bracket; check the page")
+            prerequisite = prerequisite.rstrip(")")
         name = lines[a - 1].title() if a else ""
         if not lines[a - 1].isupper():
             flags.append(f"name line '{lines[a - 1]}' is not capitals; name may be wrong")
         if name_is_broken(name):
             flags.append(f"name '{name}' contains non-words; check against the page")
         end = anchors[n + 1] - 1 if n + 1 < len(anchors) else len(lines)
-        body = lines[a + 1:end]
+        body = [l for l in lines[a + size:end] if re.search(r"[A-Za-z]{2}|\d", l)  # drop rules and stray marks
+                and not re.match(r"CH.{0,2}PTERI?FEATS$", letters(l))]               # and a garbled page footer
         # Drop section headings such as "GENERAL FEATS" and the sentence under them.
         body = [l for i, l in enumerate(body) if not (l.isupper() and l.endswith("FEATS"))
                 and not l.startswith("These feats are in the")]
@@ -77,7 +94,7 @@ def parse_feats(cache_dir, book, ruleset, first, last):
         feats.append({
             "id": f"feat.{slug(name)}.{book}", "kind": "feat", "name": name,
             "source": {"book": book, "ruleset": ruleset, "page": pages[a - 1], "ocrUsed": pages[a - 1] in ocr_pages, "flags": flags},
-            "category": m.group(1), "prerequisite": parse_prerequisite(m.group(2)),
+            "category": m.group(1), "prerequisite": parse_prerequisite(prerequisite),
             "repeatable": bool(re.search(r"\bRepeatable\.", text)),
             "summary": (re.match(r"(.+?[.!?])(\s|$)", text) or [None, text[:200]])[1][:240],
             "text": text,

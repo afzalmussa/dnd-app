@@ -23,7 +23,7 @@ REPAIRED_ITEMS = {  # the id keeps the scanned spelling: existing inventories st
 }
 # Real words that wordfreq rates rare.
 RARE_WORDS = {"greatclub", "handaxe", "shortbow", "greataxe", "greatsword", "shortsword", "waterskin", "cantrip",
-              "skulker", "truesight", "caltrops", "glassblowers", "leatherworkers", "dungeoneers"}
+              "skulker", "truesight", "caltrops", "polearm", "glassblowers", "leatherworkers", "dungeoneers"}
 
 
 def read(name):
@@ -98,3 +98,54 @@ def test_spell_ids_unchanged():
     spells = read("spells")
     assert len(spells) == 391
     assert {"spell.fireball.phb24", "spell.hunter-s-mark.phb24"} <= {s["id"] for s in spells}
+
+
+# The Feat List table, PHB pages 198-199.
+FEATS = {
+    "Origin": ORIGIN_FEATS,
+    "General": "Ability Score Improvement, Actor, Athlete, Charger, Chef, Crossbow Expert, Crusher, Defensive Duelist, Dual Wielder, "
+               "Durable, Elemental Adept, Fey-Touched, Grappler, Great Weapon Master, Heavily Armored, Heavy Armor Master, "
+               "Inspiring Leader, Keen Mind, Lightly Armored, Mage Slayer, Martial Weapon Training, Medium Armor Master, "
+               "Moderately Armored, Mounted Combatant, Observant, Piercer, Poisoner, Polearm Master, Resilient, Ritual Caster, "
+               "Sentinel, Shadow-Touched, Sharpshooter, Shield Master, Skill Expert, Skulker, Slasher, Speedy, Spell Sniper, "
+               "Telekinetic, Telepathic, War Caster, Weapon Master",
+    "Fighting Style": "Archery, Blind Fighting, Defense, Dueling, Great Weapon Fighting, Interception, Protection, "
+                      "Thrown Weapon Fighting, Two-Weapon Fighting, Unarmed Fighting",
+    "Epic Boon": "Boon of Combat Prowess, Boon of Dimensional Travel, Boon of Energy Resistance, Boon of Fate, Boon of Fortitude, "
+                 "Boon of Irresistible Offense, Boon of Recovery, Boon of Skill, Boon of Speed, Boon of Spell Recall, "
+                 "Boon of Truesight, Boon of the Night Spirit",
+}
+
+
+def test_every_printed_feat_is_its_own_entry():
+    feats = read("feats")
+    assert {c: names([f for f in feats if f["category"] == c]) for c in FEATS} == FEATS
+    assert len(feats) == 75
+    assert {f["name"] for f in feats if f["repeatable"]} == {"Ability Score Improvement", "Elemental Adept", "Magic Initiate", "Skilled"}
+    for f in feats:
+        assert f["id"] == f"feat.{slug(f['name'])}.phb24"
+        assert f["text"], f["name"]
+        assert not re.search(r"(Origin|General|Fighting Style|Epic Boon) Fea ?t\b|\(Pre\S*site", f["text"]), f["name"]
+        if f["category"] == "Origin":
+            assert f["prerequisite"] is None
+            continue
+        printed = f["prerequisite"]["printed"]
+        expected = {"General": r"Level 4\+", "Epic Boon": r"Level 19\+", "Fighting Style": r"Fighting Style Feature$"}[f["category"]]
+        assert re.match(expected, printed) and not re.search(r"[^A-Za-z0-9 +,;]", printed), (f["name"], printed)
+
+
+def test_feat_prerequisites():
+    by_name = {f["name"]: f["prerequisite"] for f in read("feats")}
+    assert by_name["Athlete"] == {"printed": "Level 4+, Strength or Dexterity 13+", "level": 4,
+                                  "abilities": {"str": 13, "dex": 13}, "anyAbility": True}
+    assert by_name["Ritual Caster"]["abilities"] == {"int": 13, "wis": 13, "cha": 13}
+    assert by_name["Actor"]["abilities"] == {"cha": 13} and "anyAbility" not in by_name["Actor"]
+    assert by_name["War Caster"]["printed"] == "Level 4+, Spellcasting or Pact Magic Feature"
+    assert by_name["Boon of Spell Recall"]["printed"] == "Level 19+, Spellcasting Feature"
+
+
+def test_progression_names_match_feature_names():
+    for c in read("classes"):
+        for row in c["progression"]:
+            printed = [n for n in row["featuresPrinted"] if n.lower() != "subclass feature"]
+            assert printed == [f["name"] for f in c["features"] if f["level"] == row["level"]], (c["name"], row["level"])
