@@ -41,10 +41,20 @@ function stepOf(r: CreatorRequirement): number {
   return CHOICES
 }
 
-// The step where a problem from creationProblems can be fixed.
+// The step where each problem from creationProblems can be fixed, in the same order.
+function problemSteps(problems: string[], reqs: CreatorRequirement[], choices: CreatorChoices): number[] {
+  // Two requirements can share a prompt (Skilled from the background and again from Versatile). creationProblems lists
+  // unmet requirements in the order of reqs, so each message goes to the next unmet requirement that gives it.
+  const message = (r: CreatorRequirement) => `${r.prompt} (${new Set(picksFor(choices, r.id)).size}/${r.count})`
+  const unmet = reqs.filter((r) => r.count && new Set(picksFor(choices, r.id)).size !== r.count)
+  return problems.map((p) => {
+    const i = unmet.findIndex((r) => message(r) === p)
+    return i >= 0 ? stepOf(unmet.splice(i, 1)[0]) : problemStep(p, reqs, choices)
+  })
+}
+
+// The step for a problem that is not an unmet requirement.
 function problemStep(problem: string, reqs: CreatorRequirement[], choices: CreatorChoices): number {
-  const req = reqs.find((r) => problem.startsWith(`${r.prompt} (`))
-  if (req) return stepOf(req)
   // A doubled skill, tool or language: the last step where it was picked.
   const twice = problem.match(/^(.+) is already granted by /)?.[1]
   if (twice) {
@@ -71,7 +81,8 @@ export function CreatorWizard({ onCancel, onDone }: { onCancel: () => void; onDo
   const missingData = !!data && (!data.species.length || !data.backgrounds.length || !data.classes.length)
   const reqs = useMemo(() => (data && !missingData ? creatorRequirements(choices, data) : []), [choices, data, missingData])
   const problems = useMemo(() => (data ? creationProblems(choices, data) : []), [choices, data])
-  const stepProblems = problems.filter((p) => problemStep(p, reqs, choices) === step)
+  const steps = problemSteps(problems, reqs, choices)
+  const stepProblems = problems.filter((_, i) => steps[i] === step)
   const result = useMemo(() => {
     if (!data || step !== REVIEW || problems.length) return null
     try {
@@ -279,7 +290,7 @@ export function CreatorWizard({ onCancel, onDone }: { onCancel: () => void; onDo
                 {problems.length > 0 && (
                   <>
                     <p className="warning">Still to do:</p>
-                    <ul>{problems.map((p) => <li key={p}>{STEPS[problemStep(p, reqs, choices)]}: {p}</li>)}</ul>
+                    <ul>{problems.map((p, i) => <li key={i}>{STEPS[steps[i]]}: {p}</li>)}</ul>
                   </>
                 )}
                 {result && 'error' in result && <p className="error">{result.error}</p>}
@@ -306,7 +317,7 @@ export function CreatorWizard({ onCancel, onDone }: { onCancel: () => void; onDo
             {step !== REVIEW && stepProblems.length > 0 && (
               <div className="creator-problems">
                 <p className="warning">Before Next:</p>
-                <ul>{stepProblems.map((p) => <li key={p}>{p}</li>)}</ul>
+                <ul>{stepProblems.map((p, i) => <li key={i}>{p}</li>)}</ul>
               </div>
             )}
           </section>
