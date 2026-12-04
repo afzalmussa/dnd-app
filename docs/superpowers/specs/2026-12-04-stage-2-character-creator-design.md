@@ -1,6 +1,6 @@
 # Stage 2: character creator
 
-Date: 2026-12-04. Status: waiting for approval.
+Date: 2026-12-04. Status: approved.
 
 ## Intent
 
