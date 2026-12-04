@@ -100,6 +100,9 @@ export function getClassData(): { classes: unknown[]; subclasses: unknown[]; mul
     id: c.id, name: c.name, hitDie: c.hitDie, subclassLevel: c.subclassLevel, spellcasting: c.spellcasting,
     primaryAbilities: c.primaryAbilities, primaryOr: / or /i.test(c.traitBoxPrinted?.['Primary Ability'] ?? ''),
     progression: c.progression,
+    // the creator's level 1 fields
+    savingThrows: c.savingThrows, skillChoices: c.skillChoices, weaponProficiencies: c.weaponProficiencies, armorTraining: c.armorTraining,
+    toolProficiencies: c.toolProficiencies, startingEquipment: c.startingEquipment, ruleset: c.source?.ruleset,
     features: c.features.map((f: any) => ({ id: f.id, name: f.name, level: f.level, text: f.text }))
   }))
   const subclasses = mergedContent('subclass').map((s) => ({

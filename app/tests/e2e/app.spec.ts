@@ -15,7 +15,8 @@ function silence(seconds: number): Buffer {
 }
 
 // Each test gets its own empty app-data folder, with settings written for it, so nothing real is touched.
-async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open?: string, entry = '.'): Promise<{ app: ElectronApplication; page: Page; root: string }> {
+// open: a character to open; none opens a blank sheet; null leaves the character list open.
+async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open?: string | null, entry = '.'): Promise<{ app: ElectronApplication; page: Page; root: string }> {
   const root = mkdtempSync(join(tmpdir(), 'dnd-e2e-'))
   const folder = (name: string) => { const p = join(root, name); mkdirSync(p, { recursive: true }); return p }
   const audio = folder('audio')
@@ -41,8 +42,9 @@ async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open
       await expect(page.locator('.picker-backdrop')).toHaveCount(0)
       await page.getByRole('button', { name: 'Characters' }).click()
     }
+    if (open === null) return { app, page, root }
     if (open) await page.locator('.picker-list li', { hasText: open }).getByRole('button', { name: 'Open' }).click()
-    else await page.getByRole('button', { name: 'New character' }).click()
+    else await page.getByRole('button', { name: 'Blank sheet' }).click()
     await expect(page.locator('.picker-backdrop')).toHaveCount(0)
   }
   return { app, page, root }
@@ -515,5 +517,122 @@ test("in the players' build a companion keeps its HP, and a Druid's known form s
   await page.locator('.picker-list li', { hasText: 'Test Druid' }).getByRole('button', { name: 'Open' }).click()
   await page.getByRole('tab', { name: 'Companions' }).click()
   await expect(cat.locator('.companion-hp')).toHaveText('HP 1 /')
+  await app.close()
+})
+
+// The character creator, in the players' build. Pick by visible label text.
+const creator = (page: Page) => page.locator('.modal.creator')
+const pick = (page: Page, text: string | RegExp) => creator(page).locator('.pick-option', { hasText: text }).locator('input').check()
+const requirement = (page: Page, prompt: string | RegExp) => creator(page).locator('.requirement', { has: page.locator('h4', { hasText: prompt }) })
+async function next(page: Page, shot?: string) {
+  if (shot) await page.screenshot({ path: `test-results/creator-${shot}.png` })
+  await creator(page).getByRole('button', { name: 'Next' }).click()
+}
+// Class, background (Farmer: Str +2, Con +1) and species (Dwarf) steps.
+async function startCreator(page: Page, name: string, cls: string, shots = false) {
+  await page.getByRole('button', { name: 'New character' }).click()
+  await creator(page).getByLabel('Name', { exact: true }).fill(name)
+  await creator(page).locator('.class-card', { hasText: cls }).click()
+  await next(page, shots ? '1-class' : undefined)
+  await pick(page, /^Farmer$/)
+  await creator(page).getByLabel('Strength increase').selectOption('2')
+  await creator(page).getByLabel('Constitution increase').selectOption('1')
+  await next(page, shots ? '2-background' : undefined)
+  await pick(page, /^Dwarf$/)
+  await pick(page, /^Elvish$/)
+  await pick(page, /^Giant$/)
+  await next(page, shots ? '3-species' : undefined)
+}
+
+test("in the players' build a level 1 Fighter is created with hit points, armour, attacks and background skills", async () => {
+  test.setTimeout(180_000)
+  const { app, page, root } = await launch('player', undefined, null, playerBuild())
+  await startCreator(page, 'Test Builder', 'Fighter', true)
+  for (const [ability, score] of [['Strength', '15'], ['Dexterity', '14'], ['Constitution', '13'], ['Intelligence', '8'], ['Wisdom', '12'], ['Charisma', '10']]) {
+    await creator(page).getByLabel(ability, { exact: true }).selectOption(score)
+  }
+  await next(page, '4-abilities')
+  // A skill the background already gives is counted once, and the step asks for another.
+  await pick(page, /^Animal Handling$/)
+  await pick(page, /^Athletics$/)
+  await expect(creator(page).getByText('Animal Handling is already granted by your background. Choose another skill.')).toBeVisible()
+  await expect(creator(page).getByRole('button', { name: 'Next' })).toBeDisabled()
+  await creator(page).locator('.pick-option', { hasText: /^Animal Handling$/ }).locator('input').uncheck()
+  await pick(page, /^Perception$/)
+  await pick(page, /^Archery$/)
+  for (const weapon of ['Greatsword', 'Flail', 'Javelin']) await pick(page, new RegExp(`^${weapon} \\(`))
+  await next(page, '5-class-choices')
+  await next(page, '6-spells')
+  await requirement(page, 'Fighter equipment').locator('.pick-option', { hasText: /^A:/ }).locator('input').check()
+  await requirement(page, 'Background equipment').locator('.pick-option', { hasText: /^B:/ }).locator('input').check()
+  await next(page, '7-equipment')
+  // Review lists the new features with their text, and what to apply by hand.
+  await expect(creator(page).locator('summary', { hasText: /^Tough/ })).toBeVisible()
+  await expect(creator(page).locator('summary', { hasText: /^Archery/ })).toBeVisible()
+  await expect(creator(page).getByText('Fighting Style Archery: recorded as a feature. Apply its benefits by hand.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/creator-8-review.png' })
+  await creator(page).getByRole('button', { name: 'Create' }).click()
+  await expect(creator(page)).toHaveCount(0)
+  // d10 + 2 (Constitution 14) + 2 (Tough) + 1 (Dwarven Toughness)
+  await expect(page.locator('.hp-max')).toHaveText('15')
+  await expect(page.locator('.stat', { hasText: 'Armor Class' }).locator('.stat-value')).toHaveText('16')
+  await expect(page.locator('table.attacks')).toContainText('Greatsword')
+  await expect(page.locator('.skill-row', { hasText: 'Animal Handling' }).locator('.prof-dot')).toHaveClass(/proficient/)
+  await expect(page.locator('.skill-row', { hasText: 'Nature' }).locator('.prof-dot')).toHaveClass(/proficient/)
+  await page.screenshot({ path: 'test-results/creator-9-sheet.png' })
+  await expect.poll(() => readdirSync(join(root, 'characters')).length).toBe(1)
+  await app.close()
+})
+
+test("in the players' build a level 1 Wizard prepares from the spellbook chosen first and gets spell slots", async () => {
+  test.setTimeout(180_000)
+  const { app, page } = await launch('player', undefined, null, playerBuild())
+  await startCreator(page, 'Test Scholar', 'Wizard')
+  // Typed rolls: a total the dice cannot make, or a blank, blocks Next.
+  await creator(page).getByLabel('Rolled at the table').check()
+  for (const ability of ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom']) await creator(page).getByLabel(ability, { exact: true }).fill('12')
+  await creator(page).getByLabel('Charisma', { exact: true }).fill('19')
+  await expect(creator(page).getByText('Type six rolled totals, each a whole number from 3 to 18.')).toBeVisible()
+  await expect(creator(page).getByRole('button', { name: 'Next' })).toBeDisabled()
+  await creator(page).getByLabel('Point buy').check()
+  for (const ability of ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma']) await creator(page).getByLabel(ability, { exact: true }).fill('15')
+  await expect(creator(page).getByText('These scores cost 54 points. You have 27.')).toBeVisible()
+  await expect(creator(page).getByRole('button', { name: 'Next' })).toBeDisabled()
+  for (const ability of ['Strength', 'Wisdom', 'Charisma']) await creator(page).getByLabel(ability, { exact: true }).fill('8')
+  await page.screenshot({ path: 'test-results/creator-4-point-buy.png' })
+  await next(page)
+  await pick(page, /^Arcana$/)
+  await pick(page, /^History$/)
+  await next(page)
+  const book = requirement(page, 'Spellbook')
+  const prepared = requirement(page, /^Prepare/)
+  await expect(prepared.locator('.pick-option')).toHaveCount(0)
+  for (let i = 0; i < 3; i++) await requirement(page, /cantrip/).locator('.pick-option input').nth(i).check()
+  for (let i = 0; i < 6; i++) await book.locator('.pick-option input').nth(i).check()
+  await expect(prepared.locator('.pick-option')).toHaveCount(6)
+  const first = (await book.locator('.pick-option').first().textContent())!.trim()
+  for (let i = 0; i < 4; i++) await prepared.locator('.pick-option input').nth(i).check()
+  await next(page, '6-wizard-spells')
+  await requirement(page, 'Wizard equipment').locator('.pick-option input').first().check()
+  await requirement(page, 'Background equipment').locator('.pick-option input').first().check()
+  await next(page)
+  await creator(page).getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('tab', { name: 'Spells' }).click()
+  await expect(page.locator('.slot-row').first()).toContainText('1st')
+  await expect(page.locator('.slot-row').first().locator('.pip')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: first, exact: true })).toBeVisible()
+  await app.close()
+})
+
+test('closing the creator half way saves nothing and returns to the character list', async () => {
+  const { app, page, root } = await launch('player', undefined, null)
+  await page.getByRole('button', { name: 'New character' }).click()
+  await creator(page).getByLabel('Name', { exact: true }).fill('Test Quitter')
+  await creator(page).locator('.class-card', { hasText: 'Rogue' }).click()
+  page.once('dialog', (d) => void d.accept())
+  await creator(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(creator(page)).toHaveCount(0)
+  await expect(page.locator('.picker')).toContainText('No characters yet.')
+  expect(readdirSync(join(root, 'characters'))).toEqual([])
   await app.close()
 })

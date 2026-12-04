@@ -41,6 +41,7 @@ export interface ClassData {
   armorTraining?: string[]
   toolProficiencies?: string[] // fixed names, or a "Choose ..." sentence
   startingEquipment?: string
+  ruleset?: string // '2014' for older classes (the Artificer), which the creator does not offer
 }
 export interface SubclassData {
   id: string; name: string; classId: string; ruleset: string; book: string; features: FeatureData[]
@@ -239,6 +240,9 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
   const totalBefore = totalCharacterLevel(character)
   const species = speciesGrants(character, data, totalBefore + 1)
   for (const name of species?.spells ?? []) known.add(name.toLowerCase())
+  if (character.creator && character.speciesId && !species) {
+    warnings.push(`Your species is not in the book data (${character.speciesName || character.speciesId}): add any species traits or spells for this level by hand.`)
+  }
   if (cantripGain > 0) {
     requirements.push({
       kind: 'spells', id: rid('cantrips'), count: cantripGain, prompt: `Learn ${cantripGain} new ${cls.name} cantrip${cantripGain > 1 ? 's' : ''}`,

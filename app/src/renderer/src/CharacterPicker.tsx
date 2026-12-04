@@ -5,7 +5,8 @@ import type { CharacterListEntry } from '../../shared/api'
 
 export function CharacterPicker(props: {
   onOpen: (fileName: string) => void
-  onNew: () => void
+  onNew: () => void // the creator
+  onBlank: () => void
   onImport: () => void
   onClose?: () => void
   currentFileName: string | null
@@ -58,6 +59,7 @@ export function CharacterPicker(props: {
         </ul>
         <div className="picker-footer">
           <button onClick={props.onNew}>New character</button>
+          <button onClick={props.onBlank} title="An empty sheet to fill in by hand">Blank sheet</button>
           <button onClick={props.onImport}>Import from file…</button>
         </div>
       </div>

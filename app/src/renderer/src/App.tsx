@@ -14,6 +14,7 @@ import { ContentEditor } from './editor/ContentEditor'
 import { SettingsDialog } from './settings/SettingsDialog'
 import type { CharacterFile } from '../../shared/schema/character'
 import { CharacterPicker } from './CharacterPicker'
+import { CreatorWizard } from './creator/CreatorWizard'
 import { PopoutWindow } from './PopoutWindow'
 import { SearchDialog } from './SearchDialog'
 import { Sheet } from './sheet/Sheet'
@@ -29,6 +30,7 @@ export default function App() {
   const [fileName, setFileName] = useState<string | null>(null)
   const [showPicker, setShowPicker] = useState(PLAYER_EDITION) // the DM's app never asks for a character at start-up
   const [editing, setEditing] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [showEditor, setShowEditor] = useState(false)
   const [showParty, setShowParty] = useState(false)
@@ -119,13 +121,18 @@ export default function App() {
     setEditing(false)
   }
 
-  function createNew() {
-    const blank = createBlankCharacter()
+  function createNew(character = createBlankCharacter(), edit = true) {
     dirty.current = true // save straight away so it appears in the list
-    setCharacter(blank)
+    setCharacter(character)
     setFileName(null)
     setShowPicker(false)
-    setEditing(true)
+    setEditing(edit)
+  }
+
+  // shortcut: opens the level 1 character; levelling up to targetLevel comes next (stage 2, task 9).
+  function created(character: CharacterFile, _targetLevel: number) {
+    setCreating(false)
+    createNew(character, false)
   }
 
   // Import and Export open Windows file dialogs through the main process.
@@ -222,11 +229,14 @@ export default function App() {
 
       {showSearch && <SearchDialog onClose={() => setShowSearch(false)} />}
 
+      {creating && <CreatorWizard onCancel={() => { setCreating(false); setShowPicker(true) }} onDone={created} />}
+
       {showPicker && (
         <CharacterPicker
           currentFileName={fileName}
           onOpen={open}
-          onNew={createNew}
+          onNew={() => { setShowPicker(false); setCreating(true) }}
+          onBlank={() => createNew()}
           onImport={importFile}
           onClose={character || !PLAYER_EDITION ? () => setShowPicker(false) : undefined}
         />

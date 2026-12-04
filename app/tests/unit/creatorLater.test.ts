@@ -80,6 +80,11 @@ describe('species traits at later levels', () => {
     expect(offered).not.toContain('Ward')
   })
 
+  it('warns when a creator character\'s species is not in the data', () => {
+    expect(planLevelUp(hero(4, made('species.lost')), fighter, data).warnings).toContainEqual(expect.stringMatching(/species is not in the book data/))
+    expect(planLevelUp(hero(4, made(dragonborn.id)), fighter, data).warnings).toEqual([])
+  })
+
   it('leaves a character without creator as it was', () => {
     const before = hero(4, { speciesId: dragonborn.id })
     const after = up(before)
