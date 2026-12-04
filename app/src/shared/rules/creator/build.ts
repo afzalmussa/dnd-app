@@ -238,6 +238,8 @@ function draft(choices: CreatorChoices, data: CreatorData): { c: CharacterFile; 
     applyClassChoices(c, s.cls, picks, data)
     const style = data.feats.find((f) => f.id === picks.style?.[0])
     if (style) manual('Fighting Style', style.name)
+    const role = picks.order?.[0]
+    if (role === 'Thaumaturge' || role === 'Magician') notes.push(`${role}: the bonus to Intelligence checks is not added to your skills. See the Order feature.`)
   }
   return { c, notes, requirements }
 }

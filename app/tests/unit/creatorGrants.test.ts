@@ -285,6 +285,7 @@ describe('class choices', () => {
     expect(t.character.spells.filter((s) => s.markedBy === 'Divine Order')).toHaveLength(1)
     expect(preparedCounts(t.character, DATA.classes)).toMatchObject({ cantrips: 1, cantripMax: 1 })
     expect(effect(t.character, 'Divine Order choice')?.description).toContain('Thaumaturge')
+    expect(t.notes.join(' ')).toMatch(/Thaumaturge.*Intelligence/)
     expect(t.character.proficiencies.armor).toEqual(['Light Armor'])
   })
 

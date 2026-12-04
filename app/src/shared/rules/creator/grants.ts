@@ -172,7 +172,7 @@ export function applyMartialArts(c: CharacterFile, items: ItemInfo[]): void {
     if (weapon?.kind !== 'Melee' || !(weapon.group === 'Simple' || (weapon.group === 'Martial' && weapon.properties?.includes('Light')))) continue
     if (mod(c, 'dex') > mod(c, 'str')) attack.ability = 'dex'
     // shortcut: the die stays at the level 1 size on later levels; grow it in level up if players ask.
-    if (/^1d[1-5]$|^1$/.test(attack.damage)) attack.damage = '1d6'
+    if (/^1d[1-5]$/.test(attack.damage)) attack.damage = '1d6'
     attack.notes = 'Martial Arts'
   }
 }
