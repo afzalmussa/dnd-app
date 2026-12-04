@@ -7,10 +7,11 @@ import { newId } from '../../../shared/character'
 import type { SpellInfo } from '../../../shared/api'
 import { ABILITIES } from '../../../shared/coreRules'
 import { formatBonus } from '../../../shared/rules/abilities'
+import { castSpell, ORDINALS, slotOptions, slotsLeft } from '../../../shared/rules/casting'
 import { detailsFromSpell, spellKey } from '../../../shared/rules/spellData'
 import { spellAttackBonus, spellSaveDC } from '../../../shared/rules/spellcasting'
 import { characterClasses, maxSpellLevel, preparedCounts } from '../../../shared/rules/spellPrep'
-import type { Ability, SpellDetails, SpellEntry } from '../../../shared/schema/character'
+import type { Ability, CharacterFile, PlayState, SpellDetails, SpellEntry } from '../../../shared/schema/character'
 import { NumberInput, Section, TextInput, UsesTracker } from '../common/Inputs'
 import { useRulesData } from '../rulesData'
 import { useSheet } from '../SheetContext'
@@ -74,6 +75,27 @@ export function SpellsTab() {
   const counts = preparedCounts(character, data?.classes ?? [])
   const [open, setOpen] = useState<string | null>(null)
   const [quickAdd, setQuickAdd] = useState('')
+  const [choosing, setChoosing] = useState<string | null>(null) // spell whose Cast chooser is open
+  const [cast, setCast] = useState<{ message: string; after: string; undo: Pick<PlayState, 'spellSlotsUsed' | 'concentration'> } | null>(null)
+
+  const castState = (c: CharacterFile) => JSON.stringify([c.id, c.state.spellSlotsUsed, c.state.concentration ?? null])
+
+  function doCast(id: string, how: number | 'ritual' | 'cantrip', details: SpellDetails | undefined) {
+    // Spells saved without book details get them now, so concentration and ritual are known.
+    const run = (c: CharacterFile) => {
+      const entry = c.spells.find((s) => s.id === id)
+      if (entry && !entry.details && details) entry.details = details
+      return castSpell(c, id, how)
+    }
+    const draft = structuredClone(character)
+    const result = run(draft)
+    if (!result.ok) return alert(result.reason)
+    const old = character.state.concentration
+    if (details?.concentration && old && !confirm(`You are concentrating on ${old.name}. Casting this spell ends that concentration. Cast it?`)) return
+    update((c) => { run(c) })
+    setCast({ message: result.message, after: castState(draft), undo: { spellSlotsUsed: character.state.spellSlotsUsed, concentration: old ?? null } })
+    setChoosing(null)
+  }
 
   const byKey = useMemo(() => new Map(known.map((s) => [spellKey(s.name), s])), [known])
   // Spells on the character's own class list come first in the suggestions.
@@ -178,6 +200,13 @@ export function SpellsTab() {
         {character.spells.length === 0 && <p className="muted">No spells yet.</p>}
         {counts.preparedMax > 0 && counts.prepared > counts.preparedMax && <p className="warning small">{counts.prepared - counts.preparedMax} more spells prepared than your class table allows. Tick "Always" (Edit sheet) on spells a species or feat gives you.</p>}
         {counts.cantripMax > 0 && counts.cantrips > counts.cantripMax && <p className="warning small">{counts.cantrips - counts.cantripMax} more cantrips than your class table allows. Tick "Always" (Edit sheet) on cantrips from a species or feat.</p>}
+        {/* Undo is only offered while nothing else has changed slots or concentration, so it cannot overwrite later changes. */}
+        {cast && cast.after === castState(character) && (
+          <div className="message" role="status">
+            {cast.message}
+            <button className="small" onClick={() => { update((c) => { Object.assign(c.state, cast.undo) }); setCast(null) }}>Undo</button>
+          </div>
+        )}
         <div className="spell-table">
         {!editing && character.spells.length > 0 && (
           <div className="spell-row-wide spell-head small-label">
@@ -223,9 +252,14 @@ export function SpellsTab() {
                               <input type="checkbox" title={spell.alwaysPrepared ? 'Always prepared' : 'Prepared'} checked={spell.prepared} disabled={spell.alwaysPrepared}
                                 onChange={(e) => update((c) => { c.spells[index].prepared = e.target.checked })} />
                             ) : <span className="spell-checkbox-gap" />}
-                            <span className="spell-name-wrap">
-                              <button className="link" onClick={() => setOpen(open === spell.id ? null : spell.id)}>{spell.name}</button>
-                              {details && <SpellPopup spell={spell} details={details} />}
+                            <span>
+                              <span className="spell-name-wrap">
+                                <button className="link" onClick={() => setOpen(open === spell.id ? null : spell.id)}>{spell.name}</button>
+                                {details && <SpellPopup spell={spell} details={details} />}
+                              </span>
+                              {(level === 0 || spell.prepared) && (
+                                <button className="small spell-cast" aria-label={`Cast ${spell.name}`} aria-expanded={choosing === spell.id} onClick={() => setChoosing(choosing === spell.id ? null : spell.id)}>Cast</button>
+                              )}
                             </span>
                             {details ? (
                               <>
@@ -243,6 +277,9 @@ export function SpellsTab() {
                               </span>
                             )}
                           </div>
+                          {choosing === spell.id && (level === 0 || spell.prepared) && (
+                            <CastChooser spell={spell} details={details} onCast={(how) => doCast(spell.id, how, details)} onCancel={() => setChoosing(null)} />
+                          )}
                           {open === spell.id && <SpellDetailsView details={details} />}
                         </>
                       )
@@ -259,6 +296,24 @@ export function SpellsTab() {
       {data && characterClasses(character, data.classes).filter((k) => k.cls.spellcasting).map((k) => (
         <ClassSpellList key={k.cls.id} className={k.cls.name} maxLevel={maxSpellLevel(k.cls, k.entry.level)} spells={known} counts={counts} />
       ))}
+    </div>
+  )
+}
+
+function CastChooser(props: { spell: SpellEntry; details: SpellDetails | undefined; onCast: (how: number | 'ritual' | 'cantrip') => void; onCancel: () => void }) {
+  const { character } = useSheet()
+  const { spell, details } = props
+  const slots = spell.level === 0 ? [] : slotOptions(character, spell.level)
+  return (
+    <div className="cast-chooser" role="group" aria-label={`Cast ${spell.name}`}>
+      {spell.level === 0 && <button className="small" onClick={() => props.onCast('cantrip')}>Cast cantrip</button>}
+      {slots.map((level) => (
+        <button className="small" key={level} onClick={() => props.onCast(level)}>{ORDINALS[level]} level slot ({slotsLeft(character, level)} left)</button>
+      ))}
+      {spell.level > 0 && slots.length === 0 && <span className="warning small">No unused slot of {ORDINALS[spell.level]} level or higher.</span>}
+      {spell.level > 0 && details?.ritual && <button className="small" onClick={() => props.onCast('ritual')}>Cast as ritual</button>}
+      <button className="small" onClick={props.onCancel}>Cancel</button>
+      {details?.higherLevels && <p className="small"><b>Higher levels.</b> {details.higherLevels}</p>}
     </div>
   )
 }

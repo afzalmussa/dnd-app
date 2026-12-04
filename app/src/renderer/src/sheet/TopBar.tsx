@@ -1,7 +1,8 @@
 // Top of the sheet: portrait, name, class, HP, hit dice, rests, inspiration, initiative.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { formatBonus, initiativeBonus } from '../../../shared/rules/abilities'
+import { concentrationDC } from '../../../shared/rules/casting'
 import { applyDamage, applyHealing, deathSaveResult, gainTempHp } from '../../../shared/rules/hitPoints'
 import { healTrigger } from '../../../shared/rules/effects'
 import { longRest, shortRest, spendHitDie } from '../../../shared/rules/rest'
@@ -11,6 +12,7 @@ import { ChoiceInput, NumberInput, TextInput, UsesTracker } from '../common/Inpu
 import { RollBox } from '../common/RollBox'
 import { LevelUpWizard } from '../levelup/LevelUpWizard'
 import { useSheet } from '../SheetContext'
+import { ConcentrationBar } from './ConcentrationBar'
 import { resizeImage } from './portrait'
 import { SheetCheck } from './SheetCheck'
 
@@ -21,11 +23,16 @@ export function TopBar() {
   const [note, setNote] = useState('')
   const [checking, setChecking] = useState(false)
   const [fileNote, setFileNote] = useState('')
+  const [saves, setSaves] = useState<number[]>([]) // concentration save DCs still to be resolved, oldest first
   const max = maxHp(character)
   const state = character.state
+  useEffect(() => setSaves([]), [character.id, state.concentration?.spellEntryId])
 
   function changeHp(kind: 'damage' | 'heal' | 'temp') {
     if (!amount || amount <= 0) return
+    const hurts = kind === 'damage' || (kind === 'heal' && !!healTrigger(character))
+    // Dropping to 0 HP ends concentration outright, so no save is asked for then.
+    if (hurts && state.concentration && amount < state.hpCurrent + state.tempHp) setSaves([...saves, concentrationDC(amount)])
     update((c) => {
       if (kind === 'damage') applyDamage(c, amount)
       if (kind === 'heal') {
@@ -135,6 +142,7 @@ export function TopBar() {
           <button onClick={() => changeHp('temp')}>Temp</button>
         </div>
         {note && <div className="warning small">{note}</div>}
+        <ConcentrationBar dc={saves[0]} onHeld={() => setSaves(saves.slice(1))} />
         {state.hpCurrent === 0 && max > 0 && <DeathSaves />}
       </div>
 

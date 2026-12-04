@@ -9,6 +9,7 @@
 //   - A Long Rest reduces Exhaustion by 1.
 
 import { mod } from './abilities'
+import { endConcentration } from './casting'
 import { hitDicePools } from './summary'
 import type { CharacterFile } from '../schema/character'
 import type { RestType } from '../schema/effects'
@@ -45,6 +46,7 @@ export function shortRest(character: CharacterFile): void {
 export function longRest(character: CharacterFile, maxHp: number): void {
   const state = character.state
   resetForRest(character, 'long')
+  endConcentration(character)
   state.hpCurrent = maxHp
   state.tempHp = 0
   state.tempHpExpires = null

@@ -285,6 +285,9 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .spell-tags { display: flex; flex-direction: column; gap: 0.15rem; max-width: 9rem; font-size: 0.85em; }
 .spell-checkbox-gap { display: inline-block; width: 1.4rem; }
 .spell-name-wrap { position: relative; display: inline-block; }
+.spell-cast { margin-left: 0.4rem; }
+.cast-chooser, .concentration-bar { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin: 0.3rem 0; }
+.cast-chooser p { flex-basis: 100%; margin: 0; }
 .spell-popup { display: none; position: absolute; left: 0; top: 1.6rem; z-index: 60; width: 28rem; max-width: 80vw; padding: 0.7rem 0.9rem; background: var(--panel-alt); border: 1px solid var(--accent-dim); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,0.6); font-weight: normal; }
 .spell-name-wrap:hover .spell-popup { display: block; }
 .spell-popup p { margin: 0.4rem 0; }

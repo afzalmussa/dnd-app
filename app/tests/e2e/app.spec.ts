@@ -268,3 +268,36 @@ test('the sheet never rolls: no roll log, and death saves and hit dice take type
   await expect(page.locator('.hit-die-row')).toContainText('d10: 2 / 3')
   await app.close()
 })
+
+test('casting spends a slot and tracks concentration through damage', async () => {
+  const details = { school: 'Enchantment', castingTime: 'Action', range: '30 feet', components: 'V, S', duration: '1 minute', concentration: true, ritual: false, description: 'A test spell.', higherLevels: 'More targets.', classes: ['Cleric'], source: 'test' }
+  const cleric = {
+    schemaVersion: 1, id: 'e2ecaster', name: 'Test Caster',
+    manualValues: { classes: [{ name: 'Cleric', subclass: '', level: 3, hitDie: 8 }], maxHp: 40, proficiencyBonus: 2, armorClass: 16, speed: 30, initiativeBonus: 0 },
+    spellcasting: { ability: 'wis', slotsMax: [4, 2, 0, 0, 0, 0, 0, 0, 0] },
+    spells: [{ id: 's1', spellId: null, name: 'Bless', level: 1, prepared: true, notes: '', details }],
+    state: { hpCurrent: 40 }
+  }
+  const { app, page } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-caster-e2ecas.json'), JSON.stringify(cleric)), 'Test Caster')
+  await page.getByRole('tab', { name: 'Spells' }).click()
+  const cast = page.getByRole('button', { name: 'Cast Bless', exact: true })
+  const used = page.locator('.slot-row').first().locator('.pip.used')
+  await cast.click()
+  await expect(page.locator('.cast-chooser')).toContainText('More targets.')
+  await page.getByRole('button', { name: '1st level slot (4 left)' }).click()
+  await expect(used).toHaveCount(1)
+  await page.locator('.message').getByRole('button', { name: 'Undo' }).click()
+  await expect(used).toHaveCount(0)
+  await expect(page.locator('.concentration-bar')).toHaveCount(0)
+  await cast.click()
+  await page.getByRole('button', { name: '1st level slot (4 left)' }).click()
+  await expect(used).toHaveCount(1)
+  await expect(page.locator('.concentration-bar')).toContainText('Bless')
+  await page.getByPlaceholder('Amount').fill('24')
+  await page.getByRole('button', { name: 'Damage', exact: true }).click()
+  await expect(page.locator('.concentration-bar')).toContainText('DC 12')
+  await page.screenshot({ path: 'test-results/concentration.png' })
+  await page.getByRole('button', { name: 'Lost', exact: true }).click()
+  await expect(page.locator('.concentration-bar')).toHaveCount(0)
+  await app.close()
+})

@@ -3,6 +3,7 @@
 // so the original is never changed by accident.
 
 import type { CharacterFile } from '../schema/character'
+import { endConcentration } from './casting'
 
 // Temporary HP soaks damage first; the rest comes off current HP, which stops at 0.
 export function applyDamage(character: CharacterFile, amount: number): void {
@@ -12,6 +13,7 @@ export function applyDamage(character: CharacterFile, amount: number): void {
   state.tempHp -= fromTemp
   if (state.tempHp === 0) state.tempHpExpires = null
   state.hpCurrent = Math.max(0, state.hpCurrent - (amount - fromTemp))
+  if (state.hpCurrent === 0) endConcentration(character)
 }
 
 // Healing can't go above max HP. Getting up from 0 clears death saves.

@@ -190,4 +190,6 @@ export interface PlayState {
   toggles: Record<string, boolean>
   // In-game minutes since the campaign started (the DM's clock; see effects.ts). Missing means 0.
   gameMinutes?: number
+  // The spell being concentrated on. Missing or null means none.
+  concentration?: { spellEntryId: string; name: string } | null
 }
