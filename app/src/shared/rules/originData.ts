@@ -7,6 +7,7 @@ export function toSpeciesInfo(raw: Record<string, any>): SpeciesInfo {
   return {
     id: raw.id, name: raw.name, legacy: raw.source?.ruleset === '2014', creatureType: raw.creatureType || 'Humanoid',
     sizeOptions: sizes.length ? sizes : ['Medium'], speedFeet: parseInt(raw.speed, 10) || 30,
+    darkvisionFeet: raw.darkvisionFeet, resistances: raw.resistances ?? [], spells: raw.spells ?? [], spellAbilityOptions: raw.spellAbilityOptions ?? [],
     traits: (raw.traits ?? []).map((t: any) => ({ id: t.id, name: t.name, level: t.level ?? 1, text: t.text ?? '' })),
     choices: raw.choices ?? []
   }

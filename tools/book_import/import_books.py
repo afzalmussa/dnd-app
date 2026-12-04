@@ -90,7 +90,9 @@ def main():
     if kind in ("", "species") and "species" in sections:
         species, s_fixes, s_top = parse_species(ROOT / "ocr-cache", args.book, book["ruleset"], sections["species"]["first"], sections["species"]["last"], sections.get("name_repairs"), sections["species"])
         clean_entries(species, fixes)
-        add_species_choices(species, sections.get("species_choices", {}), sections.get("species_levels", {}))
+        s_top += add_species_choices(species, sections.get("species_choices", {}), sections.get("species_levels", {}), sections.get("species_grants", {}))
+        for p in s_top:
+            print(f"Species: {p}")
         fixes += s_fixes
         sp_p = {s["id"]: validate_species(s) for s in species}
         extras.append(("".join(f"<p class='bad'>{p}</p>" for p in s_top)) + species_section(species, sp_p))

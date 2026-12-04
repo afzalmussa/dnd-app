@@ -7,16 +7,18 @@ describe('species and backgrounds from the data pack', () => {
       id: 'species.testfolk.phb24', name: 'Testfolk', source: { ruleset: '2024' }, creatureType: 'Humanoid',
       size: 'Medium (about 5 feet) or Small (about 3 feet), chosen when you select this species', speed: '35 feet',
       traits: [{ id: 'feature.testfolk.hop.phb24', name: 'Hop', level: 5, text: 'You hop.' }],
+      darkvisionFeet: 60, resistances: ['Poison'], spells: [{ level: 1, name: 'Light' }], spellAbilityOptions: ['cha'],
       choices: [{ id: 'kind', prompt: 'Kind', options: [{ id: 'a', name: 'A', text: 'A.', resistance: 'Fire' }] }]
     })
     expect(info).toMatchObject({ legacy: false, creatureType: 'Humanoid', sizeOptions: ['Medium', 'Small'], speedFeet: 35 })
     expect(info.traits).toEqual([{ id: 'feature.testfolk.hop.phb24', name: 'Hop', level: 5, text: 'You hop.' }])
+    expect(info).toMatchObject({ darkvisionFeet: 60, resistances: ['Poison'], spells: [{ level: 1, name: 'Light' }], spellAbilityOptions: ['cha'] })
     expect(info.choices[0].options[0].resistance).toBe('Fire')
   })
 
   it('gives homebrew species with missing fields usable defaults', () => {
     expect(toSpeciesInfo({ id: 'species.mine.user', name: 'Mine' })).toEqual({
-      id: 'species.mine.user', name: 'Mine', legacy: false, creatureType: 'Humanoid', sizeOptions: ['Medium'], speedFeet: 30, traits: [], choices: []
+      id: 'species.mine.user', name: 'Mine', legacy: false, creatureType: 'Humanoid', sizeOptions: ['Medium'], speedFeet: 30, traits: [], choices: [], resistances: [], spells: [], spellAbilityOptions: []
     })
   })
 

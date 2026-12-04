@@ -84,6 +84,10 @@ export interface SpeciesInfo {
   creatureType: string
   sizeOptions: ('Small' | 'Medium')[]
   speedFeet: number
+  darkvisionFeet?: number // a chosen option may replace it
+  resistances: string[]
+  spells: { level: number; name: string }[] // every member of the species has these
+  spellAbilityOptions: Ability[] // the spellcasting ability for species and option spells, picked at creation
   traits: { id: string; name: string; level: number; text: string }[]
   choices: SpeciesChoice[]
 }

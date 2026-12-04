@@ -223,10 +223,17 @@ def option_statement(o):
     return " ".join(out + ([o["note"]] if "note" in o else []))
 
 
-def add_species_choices(species, choices, levels):
-    """Adds trait levels and the choices a species offers (table values from sections.json).
-    An option printed as its own paragraph ("Rock Gnome. ...") takes its text from the trait."""
+def add_species_choices(species, choices, levels, grants):
+    """Adds trait levels, fixed grants and the choices a species offers (table values from sections.json).
+    An option printed as its own paragraph ("heading") takes its text from the trait.
+    Returns the table keys that match no species or trait; misses inside a species are flagged on it."""
+    names = {s["name"] for s in species}
+    traits = {t["name"] for s in species for t in s["traits"]}
+    problems = [f"{table} entry '{key}' matches nothing" for table, keys, known in
+                (("species_choices", choices, names), ("species_grants", grants, names), ("species_levels", levels, traits))
+                for key in keys if key not in known]
     for s in species:
+        s.update({"resistances": [], "spells": [], "spellAbilityOptions": [], **grants.get(s["name"], {})})
         for t in s["traits"]:
             t["level"] = levels.get(t["name"], 1)
         s["choices"] = []
@@ -239,10 +246,13 @@ def add_species_choices(species, choices, levels):
             built = []
             for o, at in zip(options, heads):
                 if at < 0:
+                    if o.get("heading"):
+                        s["source"]["flags"].append(f"no '{o['name']}' paragraph in the '{trait_name}' trait")
                     printed = option_statement(o)
                 else:
                     end = min((h for h in heads if h > at), default=len(text))
                     printed = text[at + len(o["name"]) + 2:end].strip()
                 built.append({"id": slug(o["name"]), "name": o["name"], "text": printed,
-                              **{k: v for k, v in o.items() if k not in ("name", "note")}})
+                              **{k: v for k, v in o.items() if k not in ("name", "note", "heading")}})
             s["choices"].append({"id": slug(trait_name), "prompt": trait_name, "options": built})
+    return problems
