@@ -6,7 +6,7 @@ import { newId } from '../character'
 import type { CharacterFile, Land, SpellEntry } from '../schema/character'
 import { mod } from './abilities'
 import { endConcentration } from './casting'
-import type { ClassData, SubclassData } from './levelUp'
+import type { ClassData, RulesData, SubclassData } from './levelUp'
 import { detailsFromSpell, spellKey } from './spellData'
 
 // By name, ignoring "Domain" and the like, so a hand-typed "Light" finds "Light Domain". 2024 wins over legacy.
@@ -117,12 +117,17 @@ export function markAlwaysPrepared(c: CharacterFile, spell: SpellInfo, source: s
 }
 
 // Changes a druid's land. Spells the old land added are removed; ones the player already had, or wrote
-// notes on, stay as ordinary spells. Spells the player marked always prepared are not touched.
-export function setLand(c: CharacterFile, classIndex: number, land: Land, sub: SubclassData, spells: SpellInfo[]): void {
+// notes on, stay as ordinary spells. Spells the player marked always prepared, or another of the
+// character's subclasses grants, are not touched.
+export function setLand(c: CharacterFile, classIndex: number, land: Land, sub: SubclassData, spells: SpellInfo[], rules: Pick<RulesData, 'classes' | 'subclasses'>): void {
   const entry = c.manualValues.classes[classIndex]
   entry.land = land
   const granted = alwaysPreparedSpells(sub, spells, land).spells.filter((x) => x.level <= entry.level)
-  const keep = new Set(granted.map((x) => spellKey(x.spell.name)))
+  const others = characterClasses(c, rules.classes).filter((k) => k.entry !== entry).flatMap((k) => {
+    const s = findSubclass(rules.subclasses, k.cls.id, k.entry.subclass)
+    return s ? alwaysPreparedSpells(s, spells, k.entry.land).spells.filter((x) => x.level <= k.entry.level) : []
+  })
+  const keep = new Set([...granted, ...others].map((x) => spellKey(x.spell.name)))
   c.spells = c.spells.filter((s) => {
     if (s.markedBy !== sub.name || !s.alwaysPrepared || keep.has(spellKey(s.name))) return true
     if (s.notes === addedNote(sub.name)) return false

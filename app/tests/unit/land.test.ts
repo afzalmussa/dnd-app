@@ -58,13 +58,13 @@ describe('Circle of the Land', () => {
   it('changing land swaps the spells it added and keeps the ones the player added', () => {
     const c = druidAt(5)
     c.spells = [{ id: 'own', spellId: null, name: 'Web', level: 2, prepared: true, notes: 'mine' }, { id: 'blur', spellId: null, name: 'Blur', level: 2, prepared: false, notes: 'scroll' }]
-    setLand(c, 0, 'arid', land, spells)
+    setLand(c, 0, 'arid', land, spells, data)
     expect(c.manualValues.classes[0].land).toBe('arid')
     expect(mine(c)).toEqual(['Blur', 'Burning Hands', 'Fire Bolt', 'Fireball', 'Web'])
     c.state.concentration = { spellEntryId: c.spells.find((s) => s.name === 'Fireball')!.id, name: 'Fireball' }
     c.spells.find((s) => s.name === 'Fire Bolt')!.notes = 'edited'
 
-    setLand(c, 0, 'polar', land, spells)
+    setLand(c, 0, 'polar', land, spells, data)
     // Fire Bolt had a note typed on it, so it stays as an ordinary spell.
     expect(mine(c)).toEqual(['Blur', 'Fire Bolt', 'Fog Cloud', 'Hold Person', 'Ray of Frost', 'Sleet Storm', 'Web'])
     expect(c.spells.find((s) => s.name === 'Blur')).toMatchObject({ id: 'blur', alwaysPrepared: false, notes: 'scroll' })
@@ -76,14 +76,29 @@ describe('Circle of the Land', () => {
   it('leaves a spell the player marked always prepared', () => {
     const c = druidAt(3)
     c.spells = [{ id: 'blur', spellId: null, name: 'Blur', level: 2, prepared: true, alwaysPrepared: true, notes: 'feat' }]
-    setLand(c, 0, 'arid', land, spells)
-    setLand(c, 0, 'polar', land, spells)
+    setLand(c, 0, 'arid', land, spells, data)
+    setLand(c, 0, 'polar', land, spells, data)
     expect(c.spells[0]).toMatchObject({ id: 'blur', alwaysPrepared: true })
+  })
+
+  it('keeps a spell another subclass of the character also grants', () => {
+    const light: SubclassData = { id: 'light', name: 'Light Domain', classId: 'cleric', ruleset: '2024', book: 'phb24', features: [{ id: 'l', name: 'Light Domain Spells', level: 3, text: 'you thereafter always have the listed spells prepared. Cleric Level Prepared Spells 3 Burning Hands 5 Fireball' }] }
+    const both: RulesData = { ...data, classes: [druid, { ...druid, id: 'cleric', name: 'Cleric' }], subclasses: [land, light] }
+    const c = druidAt(5)
+    setLand(c, 0, 'arid', land, spells, both)
+    c.manualValues.classes.push({ name: 'Cleric', subclass: 'Light Domain', level: 3, hitDie: 8 })
+    const burning = c.spells.find((s) => s.name === 'Burning Hands')!
+    c.state.concentration = { spellEntryId: burning.id, name: burning.name }
+    setLand(c, 0, 'polar', land, spells, both)
+    expect(c.spells.find((s) => s.name === 'Burning Hands')).toMatchObject({ id: burning.id, alwaysPrepared: true })
+    expect(c.state.concentration?.spellEntryId).toBe(burning.id)
+    // Fireball needs Cleric level 5, so nothing grants it any more.
+    expect(mine(c)).not.toContain('Fireball')
   })
 
   it('level-up and the sheet check use the chosen land, and undo takes the new spells back', () => {
     const c = druidAt(4)
-    setLand(c, 0, 'temperate', land, spells)
+    setLand(c, 0, 'temperate', land, spells, data)
     expect(checkSheet(c, data).fixes.filter((f) => f.group !== 'Missing features')).toEqual([])
     const after = applyLevelUp(c, planLevelUp(c, druid, data), { hp: { method: 'average', value: 0 }, picks: {}, asi: {}, notes: {} }, druid).character
     expect(mine(after)).toContain('Lightning Bolt')

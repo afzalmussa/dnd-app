@@ -157,7 +157,7 @@ export function SpellsTab() {
           {landDruids.map(({ entry, sub, index }) => (
             <label key={index}>
               Land (choose after a Long Rest)
-              <select value={entry.land ?? ''} onChange={(e) => update((c) => { setLand(c, index, e.target.value as Land, sub, known) })}>
+              <select value={entry.land ?? ''} onChange={(e) => update((c) => { setLand(c, index, e.target.value as Land, sub, known, data!) })}>
                 <option value="" disabled>Choose…</option>
                 <option value="arid">Arid</option>
                 <option value="polar">Polar</option>
