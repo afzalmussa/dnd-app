@@ -13,7 +13,7 @@ from pathlib import Path
 import pymupdf
 
 import survey
-from text_clean import clean_entries
+from text_clean import clean_entries, repair_names
 from parsers.classes import letters, parse_class, slug
 from parsers.artificer import parse_artificer, register_multiclass
 from parsers.backgrounds import parse_backgrounds, parse_text_backgrounds
@@ -60,14 +60,16 @@ def main():
         entry, class_fixes = parse_class(doc, ROOT / "ocr-cache", args.book, book["ruleset"], name,
                                          s["first"], s["last"], s["table"], known_skills)
         clean_entries([entry], fixes)
+        repair_names([entry], sections.get("name_repairs"), fixes)
         classes.append(entry)
         fixes += class_fixes
 
     spells, spell_problems = [], {}
     if kind in ("", "spells") and "spells" in sections:
         sp = sections["spells"]
-        spells, spell_fixes = parse_spells(doc, ROOT / "ocr-cache", args.book, book["ruleset"], sp["first"], sp["last"], sp.get("style", "2024"))
+        spells, spell_fixes = parse_spells(doc, ROOT / "ocr-cache", args.book, book["ruleset"], sp["first"], sp["last"], sp.get("style", "2024"), sections.get("spell_type_repairs"))
         clean_entries(spells, fixes)
+        repair_names(spells, sections.get("name_repairs"), fixes)
         fixes += spell_fixes
         spell_problems = {s["id"]: validate_spell(s) for s in spells}
 
@@ -234,8 +236,9 @@ def main():
         subs, sub_problems, top = [], {}, []
         for cls, name in zip(classes, wanted):
             s_ = sections["classes"][name]
-            found, sub_fixes, errs = parse_subclasses(ROOT / "ocr-cache", args.book, book["ruleset"], cls["name"], s_["first"], s_["last"])
+            found, sub_fixes, errs = parse_subclasses(ROOT / "ocr-cache", args.book, book["ruleset"], cls["name"], s_["first"], s_["last"], sections.get("subclass_heading_repairs"))
             clean_entries(found, fixes)
+            repair_names(found, sections.get("name_repairs"), fixes)
             subs += found
             fixes += sub_fixes
             top += errs

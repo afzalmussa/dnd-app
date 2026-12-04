@@ -11,12 +11,15 @@ import { ChoiceInput, NumberInput, TextInput, UsesTracker } from '../common/Inpu
 import { LevelUpWizard } from '../levelup/LevelUpWizard'
 import { useSheet } from '../SheetContext'
 import { resizeImage } from './portrait'
+import { SheetCheck } from './SheetCheck'
 
 export function TopBar() {
   const { character, update, editing, rollD20, rollDice } = useSheet()
   const [amount, setAmount] = useState<number | null>(null)
   const [levelingUp, setLevelingUp] = useState(false)
   const [note, setNote] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [fileNote, setFileNote] = useState('')
   const max = maxHp(character)
   const state = character.state
 
@@ -46,6 +49,16 @@ export function TopBar() {
     update((c) => {
       spendHitDie(c, die, roll, max)
     })
+  }
+
+  async function saveSheet(run: () => Promise<string | null>, done: string) {
+    setFileNote('Working…')
+    try {
+      const where = await run()
+      setFileNote(where ? `${done} ${where}` : '')
+    } catch (e) {
+      setFileNote(`Failed: ${(e as Error).message}`)
+    }
   }
 
   async function choosePortrait(file: File | undefined) {
@@ -145,6 +158,7 @@ export function TopBar() {
           </div>
         ))}
         {levelingUp && <LevelUpWizard onClose={() => setLevelingUp(false)} />}
+        {checking && <SheetCheck onClose={() => setChecking(false)} />}
         <div className="rest-buttons">
           <button onClick={() => setLevelingUp(true)} title="Guided level up: hit points, features, subclass, spells, feats">Level up</button>
           <button onClick={() => update(shortRest)} title="Resets features that recharge on a short rest">
@@ -160,6 +174,12 @@ export function TopBar() {
             Long Rest
           </button>
         </div>
+        <div className="rest-buttons">
+          <button className="small" onClick={() => setChecking(true)} title="Find missing class and subclass features and always-prepared spells">Check sheet</button>
+          <button className="small" onClick={() => void saveSheet(() => window.api.exportPdf(character), 'Saved')}>Export PDF</button>
+          <button className="small" onClick={() => void saveSheet(() => window.api.sendToDm(character), 'Sent to')} title="PDF and character file into the folder shared with your DM">Send to DM</button>
+        </div>
+        {fileNote && <div className="muted small">{fileNote}</div>}
       </div>
 
       <div className="top-stats">

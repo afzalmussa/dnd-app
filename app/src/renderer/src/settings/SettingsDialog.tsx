@@ -51,6 +51,7 @@ export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; on
     { key: 'privateFolder', label: 'From the DM (secrets just for you) is read from', help: 'A Drive folder the DM shares with you alone. Whatever the DM publishes as a secret for you appears in the Wiki under "From the DM". Leave it empty if you have none.' },
     { key: 'backupFolder', label: 'Backups are saved in', help: 'Pick a Google Drive folder. A zip of your characters, corrections and notes is saved there once a day when the app opens, and when you press Back up now. The newest 15 are kept.' },
     { key: 'audioFolder', label: 'The sound library (DM) is read from', help: 'Audio files in sub-folders (Ambience, Combat and so on). The Sound tab lists them.' },
+    { key: 'sendFolder', label: 'Send to DM puts your sheet in', help: 'A folder shared with the DM (Google Drive works). Send to DM writes a PDF and the character file there, replacing the previous ones.' },
     { key: 'dmFolder', label: 'The DM view reads sheets from', help: 'The DM view only reads this folder. It never changes a character file.' }
   ]
 

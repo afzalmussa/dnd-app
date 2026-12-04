@@ -61,7 +61,7 @@ export interface FeatInfo {
 export type ContentKind = 'spell' | 'feat' | 'item' | 'class' | 'subclass' | 'species' | 'background' | 'monster'
 export type ContentOrigin = 'book' | 'edited' | 'user'
 
-export type FolderKey = 'saveFolder' | 'contentFolder' | 'dmFolder' | 'notesFolder' | 'partyWikiFolder' | 'privateFolder' | 'audioFolder' | 'backupFolder'
+export type FolderKey = 'saveFolder' | 'contentFolder' | 'dmFolder' | 'notesFolder' | 'partyWikiFolder' | 'privateFolder' | 'audioFolder' | 'backupFolder' | 'sendFolder'
 
 export interface BackupSummary {
   file: string
@@ -112,6 +112,7 @@ export interface AppSettings {
   playerFolders: Record<string, string>
   audioFolder: string
   backupFolder: string // empty until chosen
+  sendFolder: string // "Send to DM" puts the PDF and character file here; empty until chosen
   lastBackup: string | null
   activeCampaign: string
   campaigns: { id: string; name: string }[]
@@ -205,5 +206,9 @@ export interface AppApi {
   deleteCharacter(fileName: string): Promise<void>
   // Both open a Windows file dialog. They return null if the user cancels.
   exportCharacter(character: CharacterFile): Promise<string | null>
+  // Null if the user cancels the file dialog.
+  exportPdf(character: CharacterFile): Promise<string | null>
+  // Writes PDF + JSON into the shared folder, asking for it the first time. Null if cancelled.
+  sendToDm(character: CharacterFile): Promise<string | null>
   importCharacter(): Promise<{ fileName: string; copied: boolean } | { error: string } | null>
 }

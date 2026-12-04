@@ -62,6 +62,8 @@ const api: AppApi = {
   saveCharacter: (character, previousFileName) => ipcRenderer.invoke('saveCharacter', character, previousFileName),
   deleteCharacter: (fileName) => ipcRenderer.invoke('deleteCharacter', fileName),
   exportCharacter: (character) => ipcRenderer.invoke('exportCharacter', character),
+  exportPdf: (character) => ipcRenderer.invoke('exportPdf', character),
+  sendToDm: (character) => ipcRenderer.invoke('sendToDm', character),
   importCharacter: () => ipcRenderer.invoke('importCharacter')
 }
 

@@ -140,6 +140,7 @@ export interface SpellEntry {
   name: string
   level: number // 0 = cantrip
   prepared: boolean
+  alwaysPrepared?: boolean // granted by a subclass, species or feat; not counted against the limit
   notes: string
 }
 

@@ -14,7 +14,7 @@ function silence(seconds: number): Buffer {
 }
 
 // Each test gets its own empty app-data folder, with settings written for it, so nothing real is touched.
-async function launch(role: 'player' | 'dm', seed?: (root: string) => void): Promise<{ app: ElectronApplication; page: Page; root: string }> {
+async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open?: string): Promise<{ app: ElectronApplication; page: Page; root: string }> {
   const root = mkdtempSync(join(tmpdir(), 'dnd-e2e-'))
   const folder = (name: string) => { const p = join(root, name); mkdirSync(p, { recursive: true }); return p }
   const audio = folder('audio')
@@ -25,7 +25,7 @@ async function launch(role: 'player' | 'dm', seed?: (root: string) => void): Pro
   const settings = {
     saveFolder: folder('characters'), contentFolder: folder('content'), role, dmFolder: folder('characters'),
     notesFolder: folder('notes'), partyWikiFolder: folder('party'), privateFolder: '', playerFolders: {},
-    audioFolder: audio, backupFolder: folder('backups'), lastBackup: null,
+    audioFolder: audio, backupFolder: folder('backups'), lastBackup: null, sendFolder: folder('send'),
     musicFolders: [{ name: 'Battle', folder: join(root, 'music') }]
   }
   seed?.(root)
@@ -35,7 +35,9 @@ async function launch(role: 'player' | 'dm', seed?: (root: string) => void): Pro
   const page = await app.firstWindow()
   await page.waitForSelector('.toolbar')
   if (role === 'player') {
-    await page.getByRole('button', { name: 'New character' }).click() // the picker opens first and covers the toolbar
+    // the picker opens first and covers the toolbar
+    if (open) await page.locator('.picker-list li', { hasText: open }).getByRole('button', { name: 'Open' }).click()
+    else await page.getByRole('button', { name: 'New character' }).click()
     await expect(page.locator('.picker-backdrop')).toHaveCount(0)
   }
   return { app, page, root }
@@ -187,5 +189,45 @@ test('right-clicking a wiki folder or page shows the Obsidian-style menu and the
   await expect(page.locator('.context-menu').getByRole('button', { name: 'Open in default app' })).toBeVisible()
   await page.locator('.context-menu').getByRole('button', { name: 'Make a copy' }).click()
   await expect.poll(() => existsSync(join(root, 'notes', 'Places', 'Inn 1.md'))).toBe(true)
+  await app.close()
+})
+
+test('a cleric gets missing features and spells, prepares from the class list and sends the sheet', async () => {
+  const cleric = {
+    schemaVersion: 1, id: 'e2ecleric', name: 'Test Cleric',
+    manualValues: { classes: [{ name: 'Cleric', subclass: 'Light Domain', level: 6, hitDie: 8 }], maxHp: 40, proficiencyBonus: 3, armorClass: 16, speed: 30, initiativeBonus: 0 },
+    spells: [{ id: 's1', spellId: null, name: 'Flaming Sphere', level: 2, prepared: true, notes: 'Always Prepared' }]
+  }
+  const { app, page, root } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-cleric-e2ecle.json'), JSON.stringify(cleric)), 'Test Cleric')
+  await page.getByRole('button', { name: 'Check sheet' }).click()
+  await expect(page.getByText(/Improved Warding Flare \(Light Domain 6/)).toBeVisible()
+  await expect(page.getByText('Remove Flaming Sphere')).toBeVisible()
+  await page.getByRole('button', { name: /^Apply \d+ changes/ }).click()
+  await page.getByRole('tab', { name: 'Spells' }).click()
+  await expect(page.getByText(/prepared 0 \/ 10/).first()).toBeVisible()
+  await page.locator('summary', { hasText: '1st' }).click()
+  await page.locator('.class-spells').getByLabel('Bless', { exact: true }).check()
+  await expect(page.getByText(/prepared 1 \/ 10/).first()).toBeVisible()
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await expect(page.locator('.spell-head')).toContainText('Casting time')
+  expect(await page.locator('.spell-table').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await page.locator('.spell-table').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: 'test-results/spells-tab.png' })
+  await page.setViewportSize({ width: 1800, height: 900 })
+  await page.screenshot({ path: 'test-results/spells-wide.png' })
+  await page.getByRole('button', { name: 'Send to DM' }).click()
+  await expect.poll(() => readdirSync(join(root, 'send')).sort(), { timeout: 20000 }).toEqual(['test-cleric-e2ecle.json', 'test-cleric-e2ecle.pdf'])
+  expect(readFileSync(join(root, 'send', 'test-cleric-e2ecle.pdf')).subarray(0, 4).toString()).toBe('%PDF')
+  await page.getByRole('button', { name: 'Level up' }).click()
+  await page.locator('.class-card', { hasText: 'Cleric' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.locator('.pick-option', { hasText: 'Death Ward' }).locator('input').check()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Finish level up' }).click()
+  await expect(page.getByText('Always prepared: Arcane Eye')).toBeVisible()
+  await page.locator('.modal').getByRole('button', { name: 'Send to DM' }).click()
+  await expect(page.getByText(/put in /)).toBeVisible({ timeout: 20000 })
   await app.close()
 })

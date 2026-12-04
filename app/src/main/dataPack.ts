@@ -75,6 +75,7 @@ export function getClassData(): { classes: unknown[]; subclasses: unknown[]; mul
   }))
   const subclasses = mergedContent('subclass').map((s) => ({
     id: s.id, name: s.name, classId: s.classId, ruleset: s.source.ruleset, book: s.source.book,
+    domainSpells: s.domainSpells,
     features: s.features.map((f: any) => ({ id: f.id, name: f.name, level: f.level, printedLevel: f.printedLevel, text: f.text }))
   }))
   let multiclass: unknown = null

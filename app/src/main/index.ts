@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { extname } from 'node:path'
 import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+import { renderPdf, sendToFolder } from './pdf'
 import { fileNameFor } from '../shared/character'
 import type { CharacterFile } from '../shared/schema/character'
 import {
@@ -182,6 +184,29 @@ function registerHandlers(): void {
     if (result.canceled || !result.filePath) return null
     writeCharacterFile(result.filePath, character)
     return result.filePath
+  })
+
+  ipcMain.handle('exportPdf', async (event, character: CharacterFile) => {
+    const window = BrowserWindow.fromWebContents(event.sender)!
+    const result = await dialog.showSaveDialog(window, {
+      title: 'Export sheet as PDF',
+      defaultPath: fileNameFor(character).replace(/\.json$/, '.pdf'),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    })
+    if (result.canceled || !result.filePath) return null
+    writeFileSync(result.filePath, await renderPdf(character))
+    return result.filePath
+  })
+
+  ipcMain.handle('sendToDm', async (event, character: CharacterFile) => {
+    let folder = loadSettings().sendFolder
+    if (!folder || !existsSync(folder)) {
+      const window = BrowserWindow.fromWebContents(event.sender)!
+      const result = await dialog.showOpenDialog(window, { title: 'Choose the folder shared with your DM', properties: ['openDirectory', 'createDirectory'] })
+      if (result.canceled || result.filePaths.length === 0) return null
+      folder = saveSettings({ sendFolder: result.filePaths[0] }).sendFolder
+    }
+    return sendToFolder(folder, character)
   })
 
   ipcMain.handle('importCharacter', async (event) => {

@@ -43,9 +43,29 @@ def feature_level(heading):
     return (int(digits) if digits.isdigit() else None), m.group(2)
 
 
-def parse_subclasses(cache_dir, book, ruleset, class_name, first, last):
+def repair_headings(lines, repairs, pages, fixes):
+    """Replace headings the scan garbled (listed by hand in sections.json, matched by a fragment of the line)."""
+    for fragment, heading in (repairs or {}).items():
+        for i, line in enumerate(lines):
+            if fragment in line and len(line) < 70:
+                fixes.append({"page": pages[i], "rule": "subclass-heading-repair", "before": repr(line), "after": heading})
+                lines[i] = heading
+    return lines
+
+
+def find_name_line(lines, cursor, name):
+    """The first mostly-capitals line that looks like the subclass name. "CIRCLE OF THE SEA SPELLS"
+    (a table caption) is close to "Circle of the Stars", so captions are skipped."""
+    return next((i for i in range(cursor, len(lines))
+                 if len(lines[i]) < 45 and caps_share(lines[i]) > 0.6 and similar(lines[i], name) >= 0.75
+                 and not letters(lines[i]).startswith("LEVEL")
+                 and (letters(name).endswith("SPELLS") or not letters(lines[i]).endswith("SPELLS"))), None)
+
+
+def parse_subclasses(cache_dir, book, ruleset, class_name, first, last, repairs=None):
     fixes, out = [], []
     lines, pages, ocr_pages = load_lines(cache_dir, book, first, last, fixes)
+    repair_headings(lines, repairs, pages, fixes)
     start = find_subclass_heading(lines, class_name)
     if start is None:
         return [], fixes, [f"{class_name}: '{class_name.upper()} SUBCLASSES' heading not found"]
@@ -56,9 +76,7 @@ def parse_subclasses(cache_dir, book, ruleset, class_name, first, last):
     # Each subclass heading is the first mostly-capitals line that looks like its name.
     heads, cursor = [], start + 2
     for name in names:
-        idx = next((i for i in range(cursor, len(lines))
-                    if len(lines[i]) < 45 and caps_share(lines[i]) > 0.6 and similar(lines[i], name) >= 0.75
-                    and not letters(lines[i]).startswith("LEVEL")), None)
+        idx = find_name_line(lines, cursor, name)
         heads.append(idx)
         if idx is not None:
             cursor = idx + 1

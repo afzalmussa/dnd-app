@@ -28,6 +28,11 @@ def tidy(lines):
     return re.sub(r"\s*\n\s*", " ", text).strip()
 
 
+def fix_label(line):
+    """The scan often prints a label in lower case ("casting Time:"); missing it loses the whole spell."""
+    return re.sub(r"^(casting\s+time|components?|range|duration)\s*:", lambda m: m.group(1).title() + ":", line, flags=re.IGNORECASE)
+
+
 def read_fields(lines, start):
     """Read the four label lines from `start`; return (fields, index after the last field line)."""
     fields, current, i = {}, None, start
@@ -56,7 +61,7 @@ def parse_components(text):
     return comp
 
 
-def parse_spells(doc, cache_dir, book, ruleset, first_page, last_page, style="2024"):
+def parse_spells(doc, cache_dir, book, ruleset, first_page, last_page, style="2024", type_repairs=None):
     fixes = []
     lines, pages, ocr_pages = [], [], set()
     for p in range(first_page, last_page + 1):
@@ -66,8 +71,8 @@ def parse_spells(doc, cache_dir, book, ruleset, first_page, last_page, style="20
         if c["method"] == "ocr":
             ocr_pages.add(p)
         for line in fix_text(c["text_columns"], p, fixes).split("\n"):
-            if line.strip() and not FOOTER.search(line.strip()):
-                lines.append(line.strip())
+            if line.strip() and not FOOTER.search(line.strip()) and line.strip() != "Leve":  # a stray half of "Level"
+                lines.append(fix_label(line.strip()))
                 pages.append(p)
 
     anchors = [i for i, l in enumerate(lines) if l.startswith("Casting Time:")]
@@ -86,7 +91,9 @@ def parse_spells(doc, cache_dir, book, ruleset, first_page, last_page, style="20
         name = lines[name_i].title() if name_i >= 0 else ""
         if not lines[name_i].isupper():
             flags.append(f"name line '{lines[name_i]}' is not capitals; name may be wrong")
-        t = re.sub(r"^Level\s+[Il]\b", "Level 1", lines[type_i])
+        # Type lines the scan garbled are listed by hand in sections.json, keyed by the name line above them.
+        t = (type_repairs or {}).get(lines[name_i], lines[type_i])
+        t = re.sub(r"^Level\s+[Il]\b", "Level 1", t)
         if style == "2014":
             t = re.sub(r"^[lI1]\s?(st)", r"1\1", t.replace("/eve/", "level"))  # "l st-/eve/" and "I st-level" are "1st-level"
         if t != lines[type_i]:

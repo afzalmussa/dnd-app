@@ -20,6 +20,7 @@ export interface CampaignSettings {
   playerFolders: Record<string, string> // DM only: player name -> that player's private folder
   backupFolder: string // where backup zips go (empty until chosen)
   lastBackup: string | null
+  sendFolder: string // shared folder for "Send to DM"
 }
 
 export interface Settings extends CampaignSettings {
@@ -45,7 +46,7 @@ interface Stored {
   campaigns: Record<string, CampaignSettings & { name: string }>
 }
 
-const CAMPAIGN_KEYS: (keyof CampaignSettings)[] = ['saveFolder', 'dmFolder', 'notesFolder', 'partyWikiFolder', 'privateFolder', 'playerFolders', 'backupFolder', 'lastBackup']
+const CAMPAIGN_KEYS: (keyof CampaignSettings)[] = ['saveFolder', 'dmFolder', 'notesFolder', 'partyWikiFolder', 'privateFolder', 'playerFolders', 'backupFolder', 'lastBackup', 'sendFolder']
 
 function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json')
@@ -61,7 +62,7 @@ function devAudioFolder(): string | null {
 function newCampaign(name: string, id: string, first: boolean): CampaignSettings & { name: string } {
   const base = first ? app.getPath('userData') : join(app.getPath('userData'), 'campaigns', id)
   const saveFolder = join(base, 'characters')
-  return { name, saveFolder, dmFolder: saveFolder, notesFolder: join(base, 'notes'), partyWikiFolder: '', privateFolder: '', playerFolders: {}, backupFolder: '', lastBackup: null }
+  return { name, saveFolder, dmFolder: saveFolder, notesFolder: join(base, 'notes'), partyWikiFolder: '', privateFolder: '', playerFolders: {}, backupFolder: '', lastBackup: null, sendFolder: '' }
 }
 
 function defaults(): Stored {

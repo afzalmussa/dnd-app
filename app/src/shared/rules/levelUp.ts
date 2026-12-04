@@ -12,6 +12,7 @@ import { SKILLS } from '../coreRules'
 import type { Ability, CharacterFile, CustomEffect, SpellEntry } from '../schema/character'
 import { mod } from './abilities'
 import { detailsFromSpell } from './spellData'
+import { alwaysPreparedSpells, findSubclass, markAlwaysPrepared } from './spellPrep'
 
 export interface FeatureData { id: string; name: string; level: number; text: string; printedLevel?: number }
 export interface ProgressionRow {
@@ -32,7 +33,10 @@ export interface ClassData {
   progression: ProgressionRow[]
   features: FeatureData[]
 }
-export interface SubclassData { id: string; name: string; classId: string; ruleset: string; book: string; features: FeatureData[] }
+export interface SubclassData {
+  id: string; name: string; classId: string; ruleset: string; book: string; features: FeatureData[]
+  domainSpells?: { level: number; spells: string[] }[] | null // legacy books only
+}
 
 // From the PHB multiclassing pages (data-pack/phb24/multiclassing.json).
 export interface MulticlassData {
@@ -69,6 +73,9 @@ export interface LevelUpPlan {
   hitDie: number
   averageHp: number
   features: FeatureData[]
+  subclass: SubclassData | null // the one already chosen; its new features and spells come automatically
+  subclassFeatures: FeatureData[]
+  spells: SpellInfo[]
   requirements: Requirement[]
   proficiencyBonus: number
   slots: number[] | null
@@ -170,6 +177,9 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
   const slotsTop = highestSlotLevel(row.spellSlots)
   const classSpells = data.spells.filter((s) => s.classLists.some((c) => c.toLowerCase() === cls.name.toLowerCase()))
   const known = new Set(character.spells.map((s) => s.name.toLowerCase()))
+  const subclass = (existing?.subclass && findSubclass(data.subclasses, cls.id, existing.subclass)) || null
+  // Spells the subclass hands out at this level are not offered as picks.
+  if (subclass) for (const x of alwaysPreparedSpells(subclass, data.spells).spells) if (x.level <= newClassLevel) known.add(x.spell.name.toLowerCase())
   if (cantripGain > 0) {
     requirements.push({
       kind: 'spells', id: rid('cantrips'), count: cantripGain, prompt: `Learn ${cantripGain} new ${cls.name} cantrip${cantripGain > 1 ? 's' : ''}`,
@@ -252,6 +262,9 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
     hitDie: cls.hitDie ?? 8,
     averageHp: averageHp(cls.hitDie ?? 8),
     features,
+    subclass,
+    subclassFeatures: subclass?.features.filter((f) => f.level === newClassLevel) ?? [],
+    spells: data.spells,
     requirements,
     proficiencyBonus: proficiencyBonusForLevel(totalBefore + 1),
     slots: multiclassSlots ?? (row.spellSlots && slotClasses.length <= 1 ? Array.from({ length: 9 }, (_, i) => row.spellSlots?.[i] ?? 0) : null),
@@ -286,6 +299,18 @@ function featEffect(name: string, source: string, text: string, kind: CustomEffe
 
 const USES_COLUMN: Record<string, string> = { rage: 'Rages', 'channel divinity': 'Channel Divinity', 'wild shape': 'Wild Shape', 'second wind': 'Second Wind', 'bardic inspiration': 'Bardic Die', 'sorcery points': 'Sorcery Points', 'font of magic': 'Sorcery Points' }
 
+export function classFeatureEffect(className: string, f: FeatureData, row: ProgressionRow | undefined): CustomEffect {
+  const effect = featEffect(f.name, `${className} ${f.level} (2024)`, f.text)
+  const col = USES_COLUMN[f.name.toLowerCase()]
+  const max = col && row ? row.columns[col] : null
+  if (typeof max === 'number') effect.uses = { max, used: 0, resetOn: 'long' }
+  return effect
+}
+
+export function subclassFeatureEffect(sub: SubclassData, f: FeatureData): CustomEffect {
+  return featEffect(f.name, `${sub.name} ${f.level} (${sub.ruleset}${sub.ruleset === '2014' ? ', legacy' : ''})`, f.text)
+}
+
 // Returns a new character with the level applied, and a list of what changed.
 export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choices: LevelUpChoices, cls: ClassData): { character: CharacterFile; changes: string[] } {
   const c: CharacterFile = JSON.parse(JSON.stringify(character))
@@ -319,13 +344,14 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
   // Features of this level
   const source = (lvl: number) => `${plan.className} ${lvl} (2024)`
   for (const f of plan.features) {
-    const col = USES_COLUMN[f.name.toLowerCase()]
-    const max = col && row ? row.columns[col] : null
-    const effect = featEffect(f.name, source(f.level), f.text)
-    if (typeof max === 'number') effect.uses = { max, used: 0, resetOn: 'long' }
-    c.customEffects.push(effect)
+    c.customEffects.push(classFeatureEffect(plan.className, f, row))
     changes.push(`New feature: ${f.name}`)
   }
+  for (const f of plan.subclassFeatures) {
+    c.customEffects.push(subclassFeatureEffect(plan.subclass!, f))
+    changes.push(`New subclass feature: ${f.name}`)
+  }
+  let subclass = plan.subclass
   // Existing counters that grow with the class table (Rages, Channel Divinity, ...)
   for (const e of c.customEffects) {
     const col = USES_COLUMN[e.name.toLowerCase()]
@@ -341,9 +367,8 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
       const sub = req.options.find((s) => s.id === choices.picks[req.id]?.[0])
       if (sub) {
         entry.subclass = sub.name
-        for (const f of sub.features.filter((x) => x.level <= plan.newClassLevel)) {
-          c.customEffects.push(featEffect(f.name, `${sub.name} ${f.level} (${sub.ruleset}${sub.ruleset === '2014' ? ', legacy' : ''})`, f.text))
-        }
+        subclass = sub
+        for (const f of sub.features.filter((x) => x.level <= plan.newClassLevel)) c.customEffects.push(subclassFeatureEffect(sub, f))
         changes.push(`Subclass: ${sub.name}${sub.ruleset === '2014' ? ' (legacy; features before level 3 are granted at level 3)' : ''}`)
       }
     } else if (req.kind === 'asiOrFeat') {
@@ -386,6 +411,12 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
         c.customEffects.push(featEffect(req.prompt.split(':')[0], source(plan.newClassLevel), `Choice: ${text}`))
         changes.push(`${req.prompt.split(':')[0]}: ${text}`)
       }
+    }
+  }
+
+  if (subclass) {
+    for (const x of alwaysPreparedSpells(subclass, plan.spells).spells) {
+      if (x.level <= plan.newClassLevel && markAlwaysPrepared(c, x.spell, subclass.name)) changes.push(`Always prepared: ${x.spell.name}`)
     }
   }
 

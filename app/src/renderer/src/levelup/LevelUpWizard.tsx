@@ -2,14 +2,16 @@
 // Steps: class, hit points, what you gain, your choices, review. Options come from the imported
 // book data (the data pack); the rules are in shared/rules/levelUp.ts.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ABILITIES } from '../../../shared/coreRules'
 import { mod } from '../../../shared/rules/abilities'
 import {
   applyLevelUp, missingChoices, planLevelUp,
-  type ClassData, type LevelUpChoices, type Requirement, type RulesData, type SubclassData
+  type LevelUpChoices, type Requirement
 } from '../../../shared/rules/levelUp'
 import type { Ability } from '../../../shared/schema/character'
+import type { CharacterFile } from '../../../shared/schema/character'
+import { useRulesData } from '../rulesData'
 import { useSheet } from '../SheetContext'
 
 const STEPS = ['Class', 'Hit points', 'What you gain', 'Your choices', 'Review']
@@ -44,26 +46,12 @@ function PickList(props: { options: { id: string; label: string; detail?: string
 
 export function LevelUpWizard({ onClose }: { onClose: () => void }) {
   const { character, update, rollDice } = useSheet()
-  const [data, setData] = useState<RulesData | null>(null)
-  const [error, setError] = useState('')
+  const { data, error } = useRulesData()
   const [step, setStep] = useState(0)
   const [classId, setClassId] = useState('')
+  const [done, setDone] = useState<{ character: CharacterFile; changes: string[] } | null>(null)
+  const [sent, setSent] = useState('')
   const [choices, setChoices] = useState<LevelUpChoices>({ hp: { method: 'average', value: 0 }, picks: {}, asi: {}, notes: {} })
-
-  useEffect(() => {
-    Promise.all([window.api.getClassData(), window.api.listFeats(), window.api.listSpells(), window.api.listItems()])
-      .then(([classData, feats, spells, items]) => {
-        setData({
-          multiclass: classData.multiclass as RulesData['multiclass'],
-          classes: classData.classes as ClassData[],
-          subclasses: classData.subclasses as SubclassData[],
-          feats: feats.filter((f) => !f.supersededBy),
-          spells,
-          weapons: items.filter((i) => i.category === 'weapon')
-        })
-      })
-      .catch(() => setError('Could not read the book data.'))
-  }, [])
 
   const cls = data?.classes.find((c) => c.id === classId) ?? null
   const planResult = useMemo(() => {
@@ -84,9 +72,37 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
 
   function finish() {
     if (!plan || !cls || !data) return
-    const { character: after } = applyLevelUp(character, plan, choices, cls)
-    update((c) => { Object.assign(c, after) })
-    onClose()
+    const result = applyLevelUp(character, plan, choices, cls)
+    update((c) => { Object.assign(c, result.character) })
+    setDone(result)
+  }
+
+  async function send(after: CharacterFile) {
+    setSent('Sending…')
+    try {
+      const folder = await window.api.sendToDm(after)
+      setSent(folder ? `Sheet (PDF and character file) put in ${folder}` : '')
+    } catch (e) {
+      setSent(`Could not send: ${(e as Error).message}`)
+    }
+  }
+
+  if (done) {
+    return (
+      <div className="modal-backdrop">
+        <div className="modal levelup">
+          <header><h2>Level up done</h2></header>
+          <section>
+            <ul>{done.changes.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            <p>{sent}</p>
+          </section>
+          <footer>
+            <button onClick={() => void send(done.character)}>Send to DM</button>
+            <button className="primary" onClick={onClose}>Close</button>
+          </footer>
+        </div>
+      </div>
+    )
   }
 
   function renderRequirement(req: Requirement) {
@@ -209,6 +225,9 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
             {plan.features.length === 0 && <p className="muted">No new class features at this level besides the table changes.</p>}
             {plan.features.map((f) => (
               <details key={f.id} open><summary>{f.name}</summary><p>{f.text || 'No description in the imported data.'}</p></details>
+            ))}
+            {plan.subclassFeatures.map((f) => (
+              <details key={f.id} open><summary>{f.name} ({plan.subclass?.name})</summary><p>{f.text || 'No description in the imported data.'}</p></details>
             ))}
             {plan.warnings.map((w) => <p key={w} className="warning">{w}</p>)}
           </section>

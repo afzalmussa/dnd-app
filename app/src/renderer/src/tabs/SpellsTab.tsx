@@ -2,15 +2,17 @@
 // Type a spell name and pick it from the list: the school, casting time, range, components,
 // duration and description are copied from the imported book data (if the data pack exists).
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { newId } from '../../../shared/character'
 import type { SpellInfo } from '../../../shared/api'
 import { ABILITIES } from '../../../shared/coreRules'
 import { formatBonus } from '../../../shared/rules/abilities'
 import { detailsFromSpell, spellKey } from '../../../shared/rules/spellData'
 import { spellAttackBonus, spellSaveDC } from '../../../shared/rules/spellcasting'
+import { characterClasses, maxSpellLevel, preparedCounts } from '../../../shared/rules/spellPrep'
 import type { Ability, SpellDetails, SpellEntry } from '../../../shared/schema/character'
 import { NumberInput, Section, TextInput, UsesTracker } from '../common/Inputs'
+import { useRulesData } from '../rulesData'
 import { useSheet } from '../SheetContext'
 
 const LEVEL_NAMES = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
@@ -67,13 +69,12 @@ export function SpellsTab() {
   const dc = spellSaveDC(character)
   const attack = spellAttackBonus(character)
   const hasSlots = casting.slotsMax.some((n) => n > 0)
-  const [known, setKnown] = useState<SpellInfo[]>([])
+  const { data } = useRulesData()
+  const known = useMemo(() => data?.spells ?? [], [data])
+  const counts = preparedCounts(character, data?.classes ?? [])
   const [open, setOpen] = useState<string | null>(null)
   const [quickAdd, setQuickAdd] = useState('')
 
-  useEffect(() => {
-    window.api.listSpells().then(setKnown).catch(() => setKnown([]))
-  }, [])
   const byKey = useMemo(() => new Map(known.map((s) => [spellKey(s.name), s])), [known])
   // Spells on the character's own class list come first in the suggestions.
   const classNames = character.manualValues.classes.map((c) => c.name.toLowerCase())
@@ -154,7 +155,7 @@ export function SpellsTab() {
       </Section>
 
       <Section
-        title={`Spells (${character.spells.filter((s) => s.prepared && s.level > 0).length} prepared)`}
+        title={`Spells (prepared ${counts.prepared}${counts.preparedMax ? ` / ${counts.preparedMax}` : ''} · cantrips ${counts.cantrips}${counts.cantripMax ? ` / ${counts.cantripMax}` : ''})`}
         actions={
           <span className="quick-add">
             <input
@@ -175,6 +176,14 @@ export function SpellsTab() {
         </datalist>
         {known.length === 0 && <p className="muted">The book data was not found, so names are not suggested. Run the book import to enable it.</p>}
         {character.spells.length === 0 && <p className="muted">No spells yet.</p>}
+        {counts.preparedMax > 0 && counts.prepared > counts.preparedMax && <p className="warning small">{counts.prepared - counts.preparedMax} more spells prepared than your class table allows. Tick "Always" (Edit sheet) on spells a species or feat gives you.</p>}
+        {counts.cantripMax > 0 && counts.cantrips > counts.cantripMax && <p className="warning small">{counts.cantrips - counts.cantripMax} more cantrips than your class table allows. Tick "Always" (Edit sheet) on cantrips from a species or feat.</p>}
+        <div className="spell-table">
+        {!editing && character.spells.length > 0 && (
+          <div className="spell-row-wide spell-head small-label">
+            <span title="Prepared">✓</span><span>Spell</span><span>Casting time</span><span>Range</span><span>Components</span><span>Duration</span><span className="spell-what">What it does</span><span>Notes</span>
+          </div>
+        )}
         {LEVEL_NAMES.map((levelName, level) => {
           const spells = character.spells.filter((s) => s.level === level)
           if (spells.length === 0) return null
@@ -195,6 +204,11 @@ export function SpellsTab() {
                     <select value={spell.level} onChange={(e) => update((c) => { c.spells[index].level = Number(e.target.value) })}>
                       {LEVEL_NAMES.map((n, l) => <option key={l} value={l}>{n}</option>)}
                     </select>
+                    <label className="checkbox small" title="Always prepared: does not count against the limit">
+                      <input type="checkbox" checked={!!spell.alwaysPrepared}
+                        onChange={(e) => update((c) => { c.spells[index].alwaysPrepared = e.target.checked; if (e.target.checked) c.spells[index].prepared = true })} />
+                      Always
+                    </label>
                     <TextInput value={spell.notes} placeholder="Notes" onChange={(v) => update((c) => { c.spells[index].notes = v })} />
                     <button className="small danger" onClick={() => update((c) => { c.spells.splice(index, 1) })}>Remove</button>
                   </div>
@@ -206,7 +220,7 @@ export function SpellsTab() {
                         <>
                           <div className="spell-row spell-row-wide">
                             {level > 0 ? (
-                              <input type="checkbox" title="Prepared" checked={spell.prepared}
+                              <input type="checkbox" title={spell.alwaysPrepared ? 'Always prepared' : 'Prepared'} checked={spell.prepared} disabled={spell.alwaysPrepared}
                                 onChange={(e) => update((c) => { c.spells[index].prepared = e.target.checked })} />
                             ) : <span className="spell-checkbox-gap" />}
                             <span className="spell-name-wrap">
@@ -221,8 +235,13 @@ export function SpellsTab() {
                                 <span className="spell-cell" title="Duration">{details.duration}</span>
                                 <span className="muted spell-what" title="What it does">{firstSentence(details.description)}</span>
                               </>
-                            ) : <span className="muted spell-what">No book details found for this spell name.</span>}
-                            {spell.notes && <span className="muted">{spell.notes}</span>}
+                            ) : <span className="muted spell-missing">No book details found for this spell name.</span>}
+                            {(spell.alwaysPrepared || spell.notes) && (
+                              <span className="spell-tags">
+                                {spell.alwaysPrepared && <span className="chip">Always prepared</span>}
+                                {spell.notes && !spell.notes.startsWith('Always prepared (') && <span className="muted">{spell.notes}</span>}
+                              </span>
+                            )}
                           </div>
                           {open === spell.id && <SpellDetailsView details={details} />}
                         </>
@@ -234,7 +253,67 @@ export function SpellsTab() {
             </div>
           )
         })}
+        </div>
       </Section>
+
+      {data && characterClasses(character, data.classes).filter((k) => k.cls.spellcasting).map((k) => (
+        <ClassSpellList key={k.cls.id} className={k.cls.name} maxLevel={maxSpellLevel(k.cls, k.entry.level)} spells={known} counts={counts} />
+      ))}
     </div>
+  )
+}
+
+// The whole class list up to the highest level you can prepare. Ticking prepares the spell.
+function ClassSpellList(props: { className: string; maxLevel: number; spells: SpellInfo[]; counts: ReturnType<typeof preparedCounts> }) {
+  const { character, update } = useSheet()
+  const [filter, setFilter] = useState('')
+  const { counts } = props
+  const mine = new Map(character.spells.map((s) => [spellKey(s.name), s]))
+  const list = props.spells
+    .filter((s) => (s.level ?? 0) <= props.maxLevel && s.classLists.some((c) => c.toLowerCase() === props.className.toLowerCase()) && s.name.toLowerCase().includes(filter.toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  function toggle(info: SpellInfo, on: boolean) {
+    update((c) => {
+      const index = c.spells.findIndex((s) => spellKey(s.name) === spellKey(info.name))
+      if (index < 0) {
+        if (on) c.spells.push({ id: newId(), spellId: info.id, name: info.name, level: info.level ?? 1, prepared: true, notes: '', details: detailsFromSpell(info) })
+      } else if (on) c.spells[index].prepared = true
+      // A wizard keeps the spell in the book, and a spell with your notes on it is kept too.
+      else if (info.level !== 0 && (props.className === 'Wizard' || c.spells[index].notes)) c.spells[index].prepared = false
+      else c.spells.splice(index, 1)
+    })
+  }
+
+  return (
+    <Section
+      title={`Prepare from the ${props.className} list (prepared ${counts.prepared} / ${counts.preparedMax} · cantrips ${counts.cantrips} / ${counts.cantripMax})`}
+      actions={<input type="text" className="text-input" placeholder="Filter…" value={filter} onChange={(e) => setFilter(e.target.value)} />}
+    >
+      <div className="class-list">
+      {LEVEL_NAMES.slice(0, props.maxLevel + 1).map((levelName, level) => {
+        const spells = list.filter((s) => (s.level ?? 0) === level)
+        if (!spells.length) return null
+        return (
+          <details key={level} open={!!filter || undefined}>
+            <summary>{levelName} ({spells.length})</summary>
+            <div className="class-spells">
+              {spells.map((s) => {
+                const entry = mine.get(spellKey(s.name))
+                const checked = !!entry && (level === 0 || entry.prepared)
+                const full = level === 0 ? counts.cantripMax > 0 && counts.cantrips >= counts.cantripMax : counts.preparedMax > 0 && counts.prepared >= counts.preparedMax
+                return (
+                  <label key={s.id} className="checkbox" title={s.text}>
+                    <input type="checkbox" checked={checked} disabled={entry?.alwaysPrepared || (!checked && full)} onChange={(e) => toggle(s, e.target.checked)} />
+                    {s.name}{s.ruleset === '2014' ? ' (legacy)' : ''}{entry?.alwaysPrepared ? ' (always)' : ''}
+                  </label>
+                )
+              })}
+            </div>
+          </details>
+        )
+      })}
+      </div>
+    </Section>
   )
 }

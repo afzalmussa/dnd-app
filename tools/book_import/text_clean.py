@@ -115,6 +115,27 @@ def still_garbled(name):
     return any((len(t) == 1 and t.lower() not in "ai") or zipf_frequency(t.lower(), "en") == 0 for t in tokens)
 
 
+def repair_names(entries, repairs, log):
+    """Names the scan garbled beyond automatic cleaning, listed by hand in sections.json ({read: printed}).
+    Applies to entries and their features; a renamed entry gets a new id."""
+    def walk(e):
+        new = (repairs or {}).get(e.get("name"))
+        source = e.get("source") or {}
+        if new:
+            log.append({"page": source.get("page"), "rule": "name-repair", "before": e["name"], "after": new})
+            e["name"] = new
+            if "id" in e:
+                parts = e["id"].split(".")
+                parts[-2] = _slug(new)
+                e["id"] = ".".join(parts)
+            if source.get("flags"):
+                source["flags"] = [f for f in source["flags"] if "name" not in f]
+        for f in e.get("features", []):
+            walk(f)
+    for e in entries:
+        walk(e)
+
+
 def clean_entries(entries, log):
     """Cleans a list of imported entries. An entry whose name changed gets the id its new name gives."""
     for e in entries:
