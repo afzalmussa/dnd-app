@@ -19,7 +19,8 @@ export function snapshotBeforeLevelUp(c: CharacterFile, label: string, hpGain: n
     abilityScores: c.abilityScores,
     proficiencies: c.proficiencies,
     slotsMax: c.spellcasting.slotsMax,
-    levelCount: c.levels.length
+    levelCount: c.levels.length,
+    ...(c.creator && { perLevelHp: c.creator.perLevelHp ?? [] })
   })
 }
 
@@ -48,6 +49,10 @@ export function undoLevelUp(character: CharacterFile): CharacterFile | null {
   c.proficiencies = s.proficiencies
   c.spellcasting.slotsMax = s.slotsMax
   c.levels = c.levels.slice(0, s.levelCount)
+  if (c.creator && s.perLevelHp) {
+    if (s.perLevelHp.length) c.creator.perLevelHp = s.perLevelHp
+    else delete c.creator.perLevelHp
+  }
 
   // What has been used in play stays used, as far as the smaller totals allow.
   for (const e of c.customEffects) {

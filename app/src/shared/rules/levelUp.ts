@@ -7,14 +7,14 @@
 // feature gives +2/+1+1 (max 20) or a feat.
 
 import { newId } from '../character'
-import type { FeatInfo, ItemInfo, SpellInfo } from '../api'
+import type { FeatInfo, ItemInfo, SpeciesInfo, SpellInfo } from '../api'
 import { SKILLS } from '../coreRules'
 import type { Ability, CharacterFile, CustomEffect, SpellEntry } from '../schema/character'
 import { mod } from './abilities'
 import { movePactUsed, pactOnly, pactSlots } from './casting'
 import { snapshotBeforeLevelUp } from './levelUndo'
-import { detailsFromSpell } from './spellData'
-import { alwaysPreparedSpells, findSubclass, markAlwaysPrepared } from './spellPrep'
+import { detailsFromSpell, spellKey } from './spellData'
+import { alwaysPreparedSpells, findSubclass, grantSpell, markAlwaysPrepared } from './spellPrep'
 
 export interface FeatureData { id: string; name: string; level: number; text: string; printedLevel?: number }
 export interface ProgressionRow {
@@ -61,12 +61,14 @@ export interface RulesData {
   feats: FeatInfo[]
   spells: SpellInfo[]
   weapons: ItemInfo[]
+  species?: SpeciesInfo[]
 }
 
 export type Requirement =
   | { kind: 'subclass'; id: string; prompt: string; options: SubclassData[] }
   | { kind: 'asiOrFeat'; id: string; prompt: string; feats: FeatInfo[] }
-  | { kind: 'spells'; id: string; prompt: string; count: number; options: SpellInfo[] }
+  // toBook: the picks go into a spellbook unprepared. book: only spells already in it, or picked for it by requirement addedBy.
+  | { kind: 'spells'; id: string; prompt: string; count: number; options: SpellInfo[]; toBook?: boolean; book?: { owned: string[]; addedBy: string } }
   | { kind: 'expertise'; id: string; prompt: string; count: number; options: { id: string; name: string }[] }
   | { kind: 'weaponMastery'; id: string; prompt: string; count: number; options: string[] }
   | { kind: 'note'; id: string; prompt: string }
@@ -85,6 +87,8 @@ export interface LevelUpPlan {
   subclass: SubclassData | null // the one already chosen; its new features and spells come automatically
   subclassFeatures: FeatureData[]
   spells: SpellInfo[]
+  species: { name: string; legacy: boolean; traits: SpeciesInfo['traits']; spells: string[] } | null // new at this total level
+  extraHp: number // from perLevelHp, on top of the die and Constitution
   requirements: Requirement[]
   proficiencyBonus: number
   slots: number[] | null
@@ -112,6 +116,49 @@ export function averageHp(hitDie: number): number {
 
 export function totalCharacterLevel(character: CharacterFile): number {
   return character.manualValues.classes.reduce((sum, c) => sum + c.level, 0)
+}
+
+const HP_PER_LEVEL: Record<string, number> = { Tough: 2, 'Dwarven Toughness': 1 }
+
+// Tough and Dwarven Toughness: that much for every character level so far, and again on each later one.
+export function addPerLevelHp(c: CharacterFile, name: string): void {
+  const hp = HP_PER_LEVEL[name]
+  if (!hp) return
+  c.creator ??= { speciesChoices: {} }
+  c.creator.perLevelHp = [...(c.creator.perLevelHp ?? []), { name, hp }]
+  if (c.manualValues.maxHp === null) return // not worked out yet: the creator adds perLevelHp itself
+  const gain = hp * Math.max(1, totalCharacterLevel(c))
+  c.manualValues.maxHp += gain
+  c.state.hpCurrent += gain
+}
+
+export function hasSpellbook(cls: ClassData): boolean {
+  return cls.features.some((f) => f.level === 1 && /starts with six level 1/i.test(f.text) && /spellbook/i.test(f.text))
+}
+
+// What a creator character's species adds on reaching this character level.
+function speciesGrants(c: CharacterFile, data: RulesData, level: number): LevelUpPlan['species'] {
+  const species = c.creator && data.species?.find((s) => s.id === c.speciesId)
+  if (!species) return null
+  const options = species.choices.flatMap((ch) => ch.options.filter((o) => o.id === c.creator!.speciesChoices[ch.id]))
+  return {
+    name: species.name,
+    legacy: species.legacy,
+    traits: species.traits.filter((t) => t.level === level),
+    spells: [...species.spells, ...options.flatMap((o) => o.spells ?? [])].filter((x) => x.level === level).map((x) => x.name)
+  }
+}
+
+// The spells that can be picked: a spellbook limits preparing to what is in it.
+export function openSpells(req: Extract<Requirement, { kind: 'spells' }>, picks: Record<string, string[]>): SpellInfo[] {
+  const book = req.book
+  return book ? req.options.filter((s) => book.owned.includes(s.id) || picks[book.addedBy]?.includes(s.id)) : req.options
+}
+
+// The picks that still count: a spellbook pick that changed takes its prepared pick with it.
+export function spellPicks(req: Extract<Requirement, { kind: 'spells' }>, picks: Record<string, string[]>): string[] {
+  const open = new Set(openSpells(req, picks).map((s) => s.id))
+  return (picks[req.id] ?? []).filter((id) => open.has(id))
 }
 
 function numberColumn(row: ProgressionRow | undefined, name: string): number {
@@ -189,17 +236,38 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
   const subclass = (existing?.subclass && findSubclass(data.subclasses, cls.id, existing.subclass)) || null
   // Spells the subclass hands out at this level are not offered as picks.
   if (subclass) for (const x of alwaysPreparedSpells(subclass, data.spells, existing?.land).spells) if (x.level <= newClassLevel) known.add(x.spell.name.toLowerCase())
+  const totalBefore = totalCharacterLevel(character)
+  const species = speciesGrants(character, data, totalBefore + 1)
+  for (const name of species?.spells ?? []) known.add(name.toLowerCase())
   if (cantripGain > 0) {
     requirements.push({
       kind: 'spells', id: rid('cantrips'), count: cantripGain, prompt: `Learn ${cantripGain} new ${cls.name} cantrip${cantripGain > 1 ? 's' : ''}`,
       options: classSpells.filter((s) => s.level === 0 && !known.has(s.name.toLowerCase()))
     })
   }
+  const leveled = classSpells.filter((s) => (s.level ?? 0) > 0 && (s.level ?? 0) <= Math.max(slotsTop, 1))
+  const fresh = leveled.filter((s) => !known.has(s.name.toLowerCase()))
+  // A creator Wizard's unprepared spells are the spellbook. At creation (no class yet) the creator asks for it itself.
+  let book: { owned: string[]; addedBy: string } | undefined
+  let added = 0
+  if (character.creator && hasSpellbook(cls) && totalBefore > 0) {
+    added = Math.min(newClassLevel === 1 ? 6 : 2, fresh.length)
+    const unprepared = new Set(character.spells.filter((s) => !s.prepared && !s.alwaysPrepared).map((s) => spellKey(s.name)))
+    book = { owned: leveled.filter((s) => unprepared.has(spellKey(s.name))).map((s) => s.id), addedBy: rid('spellbook') }
+    if (added > 0) {
+      requirements.push({
+        kind: 'spells', id: book.addedBy, count: added, toBook: true,
+        prompt: `Spellbook: add ${added} ${cls.name} spells (level ${slotsTop || 1} or lower)`, options: fresh
+      })
+    }
+  }
   if (preparedGain > 0) {
+    const options = book ? leveled.filter((s) => book.owned.includes(s.id) || fresh.includes(s)) : fresh
+    const count = book ? Math.min(preparedGain, book.owned.length + added) : preparedGain
     requirements.push({
-      kind: 'spells', id: rid('prepared'), count: preparedGain,
-      prompt: `Prepare ${preparedGain} more ${cls.name} spell${preparedGain > 1 ? 's' : ''} (level ${slotsTop || 1} or lower)`,
-      options: classSpells.filter((s) => (s.level ?? 0) > 0 && (s.level ?? 0) <= Math.max(slotsTop, 1) && !known.has(s.name.toLowerCase()))
+      kind: 'spells', id: rid('prepared'), count, book,
+      prompt: `Prepare ${count} more ${cls.name} spell${count > 1 ? 's' : ''} (level ${slotsTop || 1} or lower)${book ? ' from your spellbook' : ''}`,
+      options
     })
   }
   if (cls.spellcasting && (cantripGain > 0 || preparedGain > 0 || (existing && cls.spellcasting)) && newClassLevel > 1) {
@@ -263,7 +331,6 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
     if (value !== old && value !== null) tableChanges.push({ column, from: old, to: value })
   }
 
-  const totalBefore = totalCharacterLevel(character)
   return {
     classId: cls.id,
     className: cls.name,
@@ -276,6 +343,8 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
     subclass,
     subclassFeatures: subclass?.features.filter((f) => f.level === newClassLevel) ?? [],
     spells: data.spells,
+    species,
+    extraHp: (character.creator?.perLevelHp ?? []).reduce((sum, x) => sum + x.hp, 0),
     requirements,
     proficiencyBonus: proficiencyBonusForLevel(totalBefore + 1),
     slots: pact ?? multiclassSlots ?? (row.spellSlots && slotClasses.length <= 1 ? Array.from({ length: 9 }, (_, i) => row.spellSlots?.[i] ?? 0) : null),
@@ -297,7 +366,7 @@ export function missingChoices(plan: LevelUpPlan, choices: LevelUpChoices): stri
       if (a.mode === 'asi' && !(a.abilities.length === 1 || a.abilities.length === 2)) missing.push('Choose one ability (+2) or two abilities (+1 each)')
       continue
     }
-    const picked = choices.picks[req.id] ?? []
+    const picked = req.kind === 'spells' ? spellPicks(req, choices.picks) : choices.picks[req.id] ?? []
     const need = req.kind === 'subclass' ? 1 : req.count
     if (picked.length !== need) missing.push(`${req.prompt} (${picked.length}/${need})`)
   }
@@ -340,11 +409,11 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
 
   // Hit points: average or roll, plus Constitution modifier, at least 1.
   const base = choices.hp.method === 'average' ? plan.averageHp : choices.hp.value
-  const gain = Math.max(1, base + mod(c, 'con'))
+  const gain = Math.max(1, base + mod(c, 'con')) + plan.extraHp
   c.levelUndo = [...(c.levelUndo ?? []), snapshotBeforeLevelUp(character, `${plan.className} level ${plan.newClassLevel}`, gain)]
   c.manualValues.maxHp = (c.manualValues.maxHp ?? 0) + gain
   c.state.hpCurrent += gain
-  changes.push(`Hit points +${gain} (${choices.hp.method === 'average' ? 'average' : 'rolled'} ${base} + Con ${mod(c, 'con')}), maximum ${c.manualValues.maxHp}`)
+  changes.push(`Hit points +${gain} (${choices.hp.method === 'average' ? 'average' : 'rolled'} ${base} + Con ${mod(c, 'con')}${plan.extraHp ? ` + ${c.creator!.perLevelHp!.map((x) => `${x.name} ${x.hp}`).join(' + ')}` : ''}), maximum ${c.manualValues.maxHp}`)
 
   c.manualValues.proficiencyBonus = plan.proficiencyBonus
   changes.push(`${plan.className} level ${plan.newClassLevel}, character level ${plan.newTotalLevel}, proficiency bonus +${plan.proficiencyBonus}`)
@@ -368,6 +437,17 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
   for (const f of plan.subclassFeatures) {
     c.customEffects.push(subclassFeatureEffect(plan.subclass!, f))
     changes.push(`New subclass feature: ${f.name}`)
+  }
+  if (plan.species) {
+    const origin = `${plan.species.name} (${plan.species.legacy ? 'legacy' : '2024'})`
+    for (const t of plan.species.traits) {
+      c.customEffects.push(featEffect(t.name, origin, t.text, 'trait'))
+      changes.push(`New trait: ${t.name}`)
+    }
+    for (const name of plan.species.spells) {
+      const found = grantSpell(c, name, plan.species.name, plan.spells)
+      changes.push(`Always prepared: ${name}${found ? '' : ' (not in the spell data: added by name only)'}`)
+    }
   }
   let subclass = plan.subclass
   // Existing counters that grow with the class table (Rages, Channel Divinity, ...)
@@ -396,6 +476,13 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
         if (feat) {
           c.customEffects.push(featEffect(feat.name, `Feat (${feat.book})`, feat.text, 'feature'))
           changes.push(`Feat: ${feat.name}`)
+          if (c.creator && feat.name === 'Tough' && !c.creator.perLevelHp?.some((x) => x.name === feat.name)) {
+            const had = c.manualValues.maxHp!
+            addPerLevelHp(c, feat.name)
+            const extra = c.manualValues.maxHp! - had
+            c.levelUndo!.at(-1)!.hpGain += extra
+            changes.push(`Hit points +${extra} (${feat.name}), maximum ${c.manualValues.maxHp}`)
+          }
         }
       } else if (a) {
         const bonus = a.abilities.length === 1 ? 2 : 1
@@ -405,12 +492,13 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
         changes.push(`Ability scores: ${a.abilities.map((x) => `${x.toUpperCase()} +${bonus}`).join(', ')} (max ${MAX_ABILITY_SCORE})`)
       }
     } else if (req.kind === 'spells') {
-      for (const id of choices.picks[req.id] ?? []) {
+      for (const id of spellPicks(req, choices.picks)) {
         const spell = req.options.find((s) => s.id === id)
         if (!spell) continue
-        const entryS: SpellEntry = { id: newId(), spellId: spell.id, name: spell.name, level: spell.level ?? 1, prepared: true, notes: '', details: detailsFromSpell(spell) }
-        c.spells.push(entryS)
-        changes.push(`Spell: ${spell.name}`)
+        const inBook = req.book && c.spells.find((s) => spellKey(s.name) === spellKey(spell.name))
+        if (inBook) inBook.prepared = true
+        else c.spells.push({ id: newId(), spellId: spell.id, name: spell.name, level: spell.level ?? 1, prepared: !req.toBook, notes: '', details: detailsFromSpell(spell) } satisfies SpellEntry)
+        changes.push(`${req.toBook ? 'Spellbook' : 'Spell'}: ${spell.name}`)
       }
     } else if (req.kind === 'expertise') {
       for (const id of choices.picks[req.id] ?? []) {

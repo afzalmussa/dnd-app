@@ -116,6 +116,16 @@ export function markAlwaysPrepared(c: CharacterFile, spell: SpellInfo, source: s
   return true
 }
 
+// A species or class grant, named as printed. False if the spell data does not have it: it is then added by name only.
+export function grantSpell(c: CharacterFile, name: string, source: string, spells: SpellInfo[]): boolean {
+  const spell = spellsByKey(spells).get(spellKey(name))
+  if (spell) markAlwaysPrepared(c, spell, source)
+  else if (!c.spells.some((s) => spellKey(s.name) === spellKey(name))) {
+    c.spells.push({ id: newId(), spellId: null, name, level: 1, prepared: true, alwaysPrepared: true, markedBy: source, notes: addedNote(source) })
+  }
+  return !!spell
+}
+
 // Changes a druid's land. Spells the old land added are removed; ones the player already had, or wrote
 // notes on, stay as ordinary spells. Spells the player marked always prepared, or another of the
 // character's subclasses grants, are not touched.

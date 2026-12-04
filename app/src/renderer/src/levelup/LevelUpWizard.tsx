@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { ABILITIES } from '../../../shared/coreRules'
 import { mod } from '../../../shared/rules/abilities'
 import {
-  applyLevelUp, missingChoices, planLevelUp,
+  applyLevelUp, missingChoices, openSpells, planLevelUp, spellPicks,
   type LevelUpChoices, type Requirement
 } from '../../../shared/rules/levelUp'
 import type { Ability } from '../../../shared/schema/character'
@@ -127,8 +127,8 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
             options={req.options.map((s) => ({ id: s.id, label: `${s.name}${s.ruleset === '2014' ? ' (legacy)' : ''}`, detail: s.features.map((f) => f.name).join(', ') }))} />
         )}
         {req.kind === 'spells' && (
-          <PickList count={req.count} value={picks} onChange={setPicks}
-            options={req.options.map((s) => ({ id: s.id, label: `${s.name}${s.level ? ` (level ${s.level})` : ''}`, detail: `${s.castingTime ?? ''} · ${s.range ?? ''} · ${s.duration ?? ''}` }))} />
+          <PickList count={req.count} value={spellPicks(req, choices.picks)} onChange={setPicks}
+            options={openSpells(req, choices.picks).map((s) => ({ id: s.id, label: `${s.name}${s.level ? ` (level ${s.level})` : ''}`, detail: `${s.castingTime ?? ''} · ${s.range ?? ''} · ${s.duration ?? ''}` }))} />
         )}
         {req.kind === 'expertise' && (
           <PickList count={req.count} value={picks} onChange={setPicks} options={req.options.map((o) => ({ id: o.id, label: o.name }))} />
@@ -217,7 +217,7 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
             <label>Or type your roll <span className="roll-box"><NumberInput value={roll} min={1} max={plan.hitDie} placeholder={`d${plan.hitDie} roll`} onChange={typeRoll} /></span></label>
             {badRoll
               ? <p className="warning" role="alert">Type a whole number from 1 to {plan.hitDie}, or take the average.</p>
-              : <p className="muted">Gain: {Math.max(1, (choices.hp.method === 'average' ? plan.averageHp : choices.hp.value) + mod(character, 'con'))} hit points.</p>}
+              : <p className="muted">Gain: {Math.max(1, (choices.hp.method === 'average' ? plan.averageHp : choices.hp.value) + mod(character, 'con')) + plan.extraHp} hit points.</p>}
           </section>
         )}
 
@@ -228,6 +228,10 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
             {plan.tableChanges.length > 0 && (
               <ul>{plan.tableChanges.map((t) => <li key={t.column}>{t.column}: {String(t.from ?? '–')} to {String(t.to)}</li>)}</ul>
             )}
+            {plan.species?.traits.map((t) => (
+              <details key={t.id} open><summary>{t.name} ({plan.species!.name})</summary><p>{t.text || 'No description in the imported data.'}</p></details>
+            ))}
+            {!!plan.species?.spells.length && <p>Always prepared ({plan.species.name}): {plan.species.spells.join(', ')}</p>}
             {plan.features.length === 0 && <p className="muted">No new class features at this level besides the table changes.</p>}
             {plan.features.map((f) => (
               <details key={f.id} open><summary>{f.name}</summary><p>{f.text || 'No description in the imported data.'}</p></details>

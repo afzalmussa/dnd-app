@@ -115,6 +115,7 @@ export interface LevelSnapshot {
   proficiencies: Proficiencies
   slotsMax: number[]
   levelCount: number
+  perLevelHp?: { name: string; hp: number }[] // creator characters; missing in older snapshots
 }
 
 export interface Proficiencies {

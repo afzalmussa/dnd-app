@@ -2,16 +2,16 @@
 // planLevelUp / applyLevelUp as a level up; this file adds what only a new character gets.
 
 import type { BackgroundInfo, ItemInfo, SpeciesInfo, SpeciesOption } from '../../api'
-import { createBlankCharacter, newId } from '../../character'
+import { createBlankCharacter } from '../../character'
 import { ABILITIES, ARMOR_TRAINING, LANGUAGES, SKILLS, TOOLS } from '../../coreRules'
 import type { Ability, CharacterFile } from '../../schema/character'
 import { mod } from '../abilities'
-import { applyLevelUp, featEffect, planLevelUp, type ClassData, type LevelUpChoices, type Requirement, type RulesData } from '../levelUp'
+import { addPerLevelHp, applyLevelUp, featEffect, planLevelUp, type ClassData, type LevelUpChoices, type Requirement, type RulesData } from '../levelUp'
 import { spellKey } from '../spellData'
-import { markAlwaysPrepared } from '../spellPrep'
+import { grantSpell } from '../spellPrep'
 import { increaseProblems, scoreProblems, withIncreases, type ScoreMethod } from './abilityScores'
 import { applyEquipment, parseEquipment, wornArmor } from './equipment'
-import { addPerLevelHp, APPLIED_FEATS, applyClassChoices, applyFeat, applyMartialArts, ARMOR_TOGGLE, classChoiceRequirements, featRequirements } from './grants'
+import { APPLIED_FEATS, applyClassChoices, applyFeat, applyMartialArts, ARMOR_TOGGLE, classChoiceRequirements, featRequirements } from './grants'
 
 export interface CreatorData extends RulesData {
   species: SpeciesInfo[]
@@ -143,15 +143,8 @@ function equipmentOption(choices: CreatorChoices, data: CreatorData, side: 'clas
   return { options, chosen: current ? options.find((o) => o.label === choices.equipment[side]) : undefined }
 }
 
-function grantSpell(c: CharacterFile, name: string, source: string, data: CreatorData, notes: string[]): void {
-  const matches = data.spells.filter((s) => spellKey(s.name) === spellKey(name))
-  const spell = matches.find((s) => s.ruleset === '2024') ?? matches[0]
-  if (spell) {
-    markAlwaysPrepared(c, spell, source)
-    return
-  }
-  c.spells.push({ id: newId(), spellId: null, name, level: 1, prepared: true, alwaysPrepared: true, markedBy: source, notes: `Always prepared (${source})` })
-  notes.push(`${name} (${source}) is not in the spell data: it was added by name only.`)
+function grantNoted(c: CharacterFile, name: string, source: string, data: CreatorData, notes: string[]): void {
+  if (!grantSpell(c, name, source, data.spells)) notes.push(`${name} (${source}) is not in the spell data: it was added by name only.`)
 }
 
 const hasTrait = (species: SpeciesInfo | undefined, name: string) => !!species?.traits.some((t) => t.level <= 1 && t.name === name)
@@ -200,12 +193,12 @@ function draft(choices: CreatorChoices, data: CreatorData): { c: CharacterFile; 
 
   if (s.species) {
     for (const x of [...s.species.spells, ...s.options.flatMap((o) => o.spells ?? [])]) {
-      if (x.level <= 1) grantSpell(c, x.name, s.species.name, data, notes)
+      if (x.level <= 1) grantNoted(c, x.name, s.species.name, data, notes)
     }
   }
   for (const f of s.features) {
     const name = f.text.match(/always have the ([^.]+?) spell prepared/i)?.[1]
-    if (name) grantSpell(c, name, s.cls!.name, data, notes)
+    if (name) grantNoted(c, name, s.cls!.name, data, notes)
   }
 
   const requirements: CreatorRequirement[] = []

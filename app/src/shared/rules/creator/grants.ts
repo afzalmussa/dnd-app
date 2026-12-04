@@ -5,7 +5,7 @@ import { newId } from '../../character'
 import { ABILITIES, SKILLS, TOOLS } from '../../coreRules'
 import type { CharacterFile } from '../../schema/character'
 import { mod } from '../abilities'
-import { featEffect, proficiencyBonusForLevel, totalCharacterLevel, type ClassData, type FeatureData, type RulesData } from '../levelUp'
+import { addPerLevelHp, featEffect, hasSpellbook, proficiencyBonusForLevel, totalCharacterLevel, type ClassData, type FeatureData, type RulesData } from '../levelUp'
 import { detailsFromSpell, spellKey } from '../spellData'
 import { markAlwaysPrepared } from '../spellPrep'
 import type { CreatorRequirement } from './build'
@@ -19,7 +19,6 @@ export const SPELL_GRANT_SOURCES = ['Magic Initiate', 'Divine Order', 'Primal Or
 export const APPLIED_FEATS = ['Magic Initiate', 'Skilled', 'Crafter', 'Musician', 'Tough', 'Alert', 'Defense']
 export const ARMOR_TOGGLE = 'wearing armor'
 
-const HP_PER_LEVEL: Record<string, number> = { Tough: 2, 'Dwarven Toughness': 1 }
 const MAGIC_LISTS = ['Cleric', 'Druid', 'Wizard']
 const ORDERS: Record<string, Record<string, { armor?: string; cantrip?: boolean }>> = {
   'Divine Order': { Protector: { armor: 'Heavy Armor' }, Thaumaturge: { cantrip: true } },
@@ -64,18 +63,6 @@ export function featRequirements(featName: string, listName: string | null, data
   }
   if (featName === 'Musician') return [ask('tools', 'skills', 'choose 3 instruments', 3, TOOLS.filter((t) => t.startsWith('Musical Instrument')).map(named))]
   return []
-}
-
-// Tough and Dwarven Toughness: that much for every character level so far, and again on each later one.
-export function addPerLevelHp(c: CharacterFile, name: string): void {
-  const hp = HP_PER_LEVEL[name]
-  if (!hp) return
-  c.creator ??= { speciesChoices: {} }
-  c.creator.perLevelHp = [...(c.creator.perLevelHp ?? []), { name, hp }]
-  if (c.manualValues.maxHp === null) return // not worked out yet: the creator adds perLevelHp itself
-  const gain = hp * Math.max(1, totalCharacterLevel(c))
-  c.manualValues.maxHp += gain
-  c.state.hpCurrent += gain
 }
 
 // Adds the feat as a feature, and whatever of it the app can apply. picks uses the ids of featRequirements, plus 'list'.
@@ -132,7 +119,7 @@ export function classChoiceRequirements(cls: ClassData, data: Data, picks: Picks
     ask('order', 'class', `${order.name}: choose a role`, 1, Object.keys(ORDERS[order.name]).map((id) => ({ id, label: id, detail: order.text })))
     if (ORDERS[order.name][picks.order?.[0] ?? '']?.cantrip) ask('orderCantrip', 'spells', `${order.name}: choose an extra ${cls.name} cantrip`, 1, spellOptions(data, cls.name, 0))
   }
-  if (levelOne(cls, (f) => /starts with six level 1/i.test(f.text) && /spellbook/i.test(f.text))) {
+  if (hasSpellbook(cls)) {
     ask('spellbook', 'spells', 'Spellbook: choose six level 1 spells', 6, spellOptions(data, cls.name, 1))
   }
   return out
