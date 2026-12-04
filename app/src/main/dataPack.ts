@@ -5,7 +5,7 @@
 import { app } from 'electron'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { FeatInfo, InfusionInfo, ItemInfo, SpellInfo } from '../shared/api'
+import type { ConditionInfo, FeatInfo, InfusionInfo, ItemInfo, SpellInfo } from '../shared/api'
 import { parsePounds } from '../shared/rules/carrying'
 import { chargesInText } from '../shared/rules/charges'
 import { mergeEntries } from '../shared/rules/contentMerge'
@@ -70,6 +70,10 @@ export function listFeats(): FeatInfo[] {
 
 export function listInfusions(): InfusionInfo[] {
   return readPackList(dataPackFolder(), 'tce/infusions.json') as InfusionInfo[]
+}
+
+export function listConditions(): ConditionInfo[] {
+  return readPackList(dataPackFolder(), 'phb24/conditions.json') as ConditionInfo[]
 }
 
 // Classes and subclasses with the fields the level-up wizard uses.

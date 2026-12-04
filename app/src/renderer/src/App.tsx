@@ -15,6 +15,7 @@ import { SettingsDialog } from './settings/SettingsDialog'
 import type { CharacterFile } from '../../shared/schema/character'
 import { CharacterPicker } from './CharacterPicker'
 import { PopoutWindow } from './PopoutWindow'
+import { SearchDialog } from './SearchDialog'
 import { Sheet } from './sheet/Sheet'
 import { SheetContext, type SheetContextValue } from './SheetContext'
 import { campaignKey } from './storedState'
@@ -56,6 +57,15 @@ export default function App() {
     })
   }, [])
   const [showSettings, setShowSettings] = useState(false)
+  const [showSearch, setShowSearch] = useState(false)
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setShowSearch(true) }
+      else if (e.key === 'Escape') setShowSearch(false)
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [])
   useEffect(() => {
     if (!started.current || role !== 'dm' || PLAYER_EDITION) return
     try { localStorage.setItem(campaignKey('dm.lastScreen'), showSound ? 'sound' : showEncounters ? 'encounters' : showWiki ? 'wiki' : 'sheet') } catch { /* not remembered */ }
@@ -171,6 +181,7 @@ export default function App() {
         <button onClick={() => setShowPicker(true)}>Characters</button>
         <button onClick={exportFile} disabled={!character}>Export</button>
         <button onClick={importFile}>Import</button>
+        <button onClick={() => setShowSearch(true)} title="Look up spells, items, feats, features and conditions (Ctrl+K)">Search</button>
         <button className={showWiki || wikiPopped ? 'active' : ''} onClick={() => { if (wikiPopped) setWikiPopped(false); else setShowWiki(!showWiki); setShowEncounters(false); setShowSound(false) }} title="Your story notes and the party wiki">Wiki</button>
         {role === 'dm' && !PLAYER_EDITION && <button className={showEncounters ? 'active' : ''} onClick={() => { setShowEncounters(!showEncounters); setShowWiki(false); setShowSound(false) }} title="The party's health and the enemies in the fight">Encounters</button>}
         {role === 'dm' && !PLAYER_EDITION && <button className={showSound ? 'active' : ''} onClick={() => { setShowSound(!showSound); setShowWiki(false); setShowEncounters(false) }} title="Sound effects, ambience and music">Sound</button>}
@@ -208,6 +219,8 @@ export default function App() {
         </main>
       </div>
       )}
+
+      {showSearch && <SearchDialog onClose={() => setShowSearch(false)} />}
 
       {showPicker && (
         <CharacterPicker

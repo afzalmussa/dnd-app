@@ -54,6 +54,7 @@ const api: AppApi = {
   deleteContent: (kind, id) => ipcRenderer.invoke('deleteContent', kind, id),
   listFeats: () => ipcRenderer.invoke('listFeats'),
   listInfusions: () => ipcRenderer.invoke('listInfusions'),
+  listConditions: () => ipcRenderer.invoke('listConditions'),
   getClassData: () => ipcRenderer.invoke('getClassData'),
   listSpells: () => ipcRenderer.invoke('listSpells'),
   listItems: () => ipcRenderer.invoke('listItems'),

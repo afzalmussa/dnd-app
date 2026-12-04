@@ -15,6 +15,7 @@ import pymupdf
 import survey
 from text_clean import clean_entries, repair_names
 from parsers.classes import letters, parse_class, slug
+from parsers.conditions import parse_conditions
 from parsers.artificer import parse_artificer, register_multiclass
 from parsers.backgrounds import parse_backgrounds, parse_text_backgrounds
 from parsers.gear import parse_gear, parse_gear_table
@@ -214,6 +215,18 @@ def main():
         (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
         (ROOT / "data-pack" / args.book / "subclasses.json").write_text(json.dumps(subs, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"Subclasses: {len(subs)} parsed, {sum(1 for x in subs if x['source']['flags'] or sub_problems[x['id']] or any(f['source']['flags'] for f in x['features']))} with flags")
+    if kind == "" and "conditions" in sections:
+        con = sections["conditions"]
+        lines, _, _ = load_lines(ROOT / "ocr-cache", args.book, con["first"], con["last"], fixes)
+        names = json.loads((ROOT / "app/src/shared/coreRules.json").read_text(encoding="utf-8"))["conditions"]
+        conditions = parse_conditions(lines, names)
+        for e in conditions:
+            e["id"] += f".{args.book}"
+        clean_entries(conditions, fixes)
+        (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
+        (ROOT / "data-pack" / args.book / "conditions.json").write_text(json.dumps(conditions, indent=1, ensure_ascii=False), encoding="utf-8")
+        missing = [n for n in names if not any(e["name"] == n and e["text"] for e in conditions)]
+        print(f"Conditions: {len(conditions)} parsed" + (f", missing: {', '.join(missing)}" if missing else ""))
     if kind == "" and "infusions" in sections:
         inf = sections["infusions"]
         lines, _, _ = load_lines(ROOT / "ocr-cache", args.book, inf["first"], inf["last"], fixes)

@@ -1,7 +1,20 @@
 // The imported book data the level-up wizard, the Spells tab and the sheet check all read.
 
 import { useEffect, useState } from 'react'
+import type { ConditionInfo } from '../../shared/api'
 import type { ClassData, RulesData, SubclassData } from '../../shared/rules/levelUp'
+
+let conditions: Promise<ConditionInfo[]> | null = null // the book text does not change while the app runs
+
+// The rules text for a condition name, for hover text; undefined for anything else.
+export function useConditionText(): (name: string) => string | undefined {
+  const [list, setList] = useState<ConditionInfo[]>([])
+  useEffect(() => {
+    conditions ??= window.api.listConditions()
+    conditions.then(setList).catch(() => { conditions = null })
+  }, [])
+  return (name) => list.find((c) => c.name.toLowerCase() === name.trim().toLowerCase())?.text
+}
 
 export function useRulesData(): { data: RulesData | null; error: string } {
   const [data, setData] = useState<RulesData | null>(null)

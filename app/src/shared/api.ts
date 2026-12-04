@@ -57,6 +57,13 @@ export interface InfusionInfo {
   text: string
 }
 
+// A condition from the PHB Rules Glossary in the imported data pack.
+export interface ConditionInfo {
+  id: string
+  name: string
+  text: string
+}
+
 // A feat from the imported data pack.
 export interface FeatInfo {
   id: string
@@ -206,6 +213,7 @@ export interface AppApi {
   deleteContent(kind: ContentKind, id: string): Promise<void>
   listFeats(): Promise<FeatInfo[]>
   listInfusions(): Promise<InfusionInfo[]>
+  listConditions(): Promise<ConditionInfo[]>
   getClassData(): Promise<{ classes: unknown[]; subclasses: unknown[]; multiclass: unknown }>
   listSpells(): Promise<SpellInfo[]>
   listItems(): Promise<ItemInfo[]>

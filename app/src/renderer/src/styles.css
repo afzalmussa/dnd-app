@@ -323,6 +323,14 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .conflict { background: #3a2a10; border: 1px solid #e0b050; padding: 0.5rem 0.8rem; margin: 0.5rem 0; }
 .modal.ask { width: min(420px, 92vw); gap: 0.6rem; }
 .modal.levelup.recharge { width: min(480px, 92vw); }
+.modal.levelup.search { height: min(640px, 90vh); }
+.search header input { flex: 1; }
+.search-body { display: flex; gap: 1rem; flex: 1; min-height: 0; padding-top: 0.6rem; }
+.search-results { list-style: none; margin: 0; padding: 0; width: 18rem; flex-shrink: 0; overflow-y: auto; }
+.search-results button { display: flex; flex-direction: column; width: 100%; text-align: left; margin-bottom: 0.2rem; }
+.search-open { flex: 1; overflow-y: auto; }
+.search-open h3 { margin: 0; }
+.search-text { white-space: pre-wrap; }
 .recharge label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0.4rem 0; }
 
 /* A radio button or checkbox sits beside its text, not above it. */

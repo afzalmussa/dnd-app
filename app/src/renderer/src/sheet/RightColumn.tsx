@@ -7,12 +7,14 @@ import { armorClass, walkSpeed } from '../../../shared/rules/summary'
 import { effectiveDefenses, effectiveSenses, resourceMax } from '../../../shared/rules/effects'
 import type { CharacterFile } from '../../../shared/schema/character'
 import { NumberInput, Section, TagList, UsesTracker } from '../common/Inputs'
+import { useConditionText } from '../rulesData'
 import { useSheet } from '../SheetContext'
 
 const RESET_TEXT = { short: 'Short or long rest', long: 'Long rest', none: 'Does not reset' }
 
 export function RightColumn() {
   const { character, update, editing } = useSheet()
+  const conditionText = useConditionText()
   const resources = character.customEffects.filter((e) => e.uses !== null && e.active)
 
   return (
@@ -74,6 +76,7 @@ export function RightColumn() {
         {/* Conditions change during play, so they are always editable. */}
         <TagList
           items={character.state.conditions}
+          describe={conditionText}
           editable
           // Exhaustion has its own level counter below, so it is not in this list.
           options={CONDITIONS.filter((c) => c !== 'Exhaustion')}
@@ -81,7 +84,7 @@ export function RightColumn() {
           onChange={(items) => update((c) => { c.state.conditions = items })}
         />
         <div className="exhaustion">
-          <span className="small-label">Exhaustion level</span>
+          <span className="small-label" title={conditionText('Exhaustion')}>Exhaustion level</span>
           <NumberInput
             value={character.state.exhaustion}
             min={0}
@@ -108,12 +111,14 @@ export function RightColumn() {
 
 function DefenseList(props: { label: string; field: keyof CharacterFile['defenses']; options: string[] }) {
   const { character, update, editing } = useSheet()
+  const conditionText = useConditionText()
   return (
     <div className="proficiency-list">
       <div className="small-label">{props.label}</div>
       <TagList
         items={editing ? character.defenses[props.field] : effectiveDefenses(character)[props.field]}
         options={props.options}
+        describe={conditionText} // an immunity can name a condition
         editable={editing}
         onChange={(items) => update((c) => { c.defenses[props.field] = items })}
       />

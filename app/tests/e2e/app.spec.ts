@@ -1,5 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,7 +15,7 @@ function silence(seconds: number): Buffer {
 }
 
 // Each test gets its own empty app-data folder, with settings written for it, so nothing real is touched.
-async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open?: string): Promise<{ app: ElectronApplication; page: Page; root: string }> {
+async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open?: string, entry = '.'): Promise<{ app: ElectronApplication; page: Page; root: string }> {
   const root = mkdtempSync(join(tmpdir(), 'dnd-e2e-'))
   const folder = (name: string) => { const p = join(root, name); mkdirSync(p, { recursive: true }); return p }
   const audio = folder('audio')
@@ -31,13 +32,15 @@ async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open
   seed?.(root)
   const userData = folder('userdata')
   writeFileSync(join(userData, 'settings.json'), JSON.stringify(settings))
-  const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], cwd: process.cwd() })
+  const app = await electron.launch({ args: [entry, `--user-data-dir=${userData}`], cwd: process.cwd() })
   const page = await app.firstWindow()
   await page.waitForSelector('.toolbar')
   if (role === 'player') {
-    // The DM's build never opens the character list by itself, even when set to player.
-    await expect(page.locator('.picker-backdrop')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Characters' }).click()
+    // The DM's build never opens the character list by itself, even when set to player. The players' build does.
+    if (entry === '.') {
+      await expect(page.locator('.picker-backdrop')).toHaveCount(0)
+      await page.getByRole('button', { name: 'Characters' }).click()
+    }
     if (open) await page.locator('.picker-list li', { hasText: open }).getByRole('button', { name: 'Open' }).click()
     else await page.getByRole('button', { name: 'New character' }).click()
     await expect(page.locator('.picker-backdrop')).toHaveCount(0)
@@ -361,5 +364,54 @@ test('an Artificer learns an infusion, infuses an item, and removing the item fr
   await page.getByTitle('Remove item').click()
   await page.getByRole('tab', { name: /Features/ }).click()
   await expect(page.getByText('Infusions (known 1 / 4 · infused items 0 / 2)')).toBeVisible()
+  await app.close()
+})
+
+// Searches for each word and reports the result buttons.
+async function search(page: Page, words: string) {
+  const dialog = page.getByRole('dialog', { name: 'Search' })
+  await dialog.getByLabel('Search the rules').fill(words)
+  return dialog.locator('.search-results button')
+}
+
+test('the DM searches with Ctrl+K and no character open, and finds monsters and conditions', async () => {
+  const { app, page } = await launch('dm')
+  await page.keyboard.press('Control+k')
+  const results = await search(page, 'goblin')
+  await expect(results.filter({ hasText: 'monster' }).first()).toContainText('Goblin')
+  await results.filter({ hasText: /^Goblin Warrior/ }).click()
+  await expect(page.locator('.search-text')).toContainText('HP:')
+  await page.screenshot({ path: 'test-results/search-monster.png' })
+  await search(page, 'prone')
+  await results.filter({ hasText: 'condition' }).first().click()
+  await expect(page.locator('.search-text')).toContainText('Restricted Movement.')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0)
+  await app.close()
+})
+
+test("the players' build searches the books but has no monsters, and shows condition rules on the sheet", async () => {
+  test.setTimeout(180_000)
+  // A real players' build, given the whole data pack, so only the build itself keeps monsters out.
+  const out = join(process.cwd(), 'test-results', 'player-build')
+  execSync(`npx electron-vite build --outDir "${out}"`, { env: { ...process.env, VITE_EDITION: 'player', MAIN_VITE_EDITION: 'player' }, stdio: 'pipe' })
+  cpSync(join(process.cwd(), '..', 'data-pack'), join(out, 'data-pack'), { recursive: true })
+  const barbarian = {
+    schemaVersion: 1, id: 'e2eprone', name: 'Test Barbarian',
+    manualValues: { classes: [{ name: 'Barbarian', subclass: '', level: 1, hitDie: 12 }], maxHp: 14, proficiencyBonus: 2, armorClass: 14, speed: 30, initiativeBonus: 0 },
+    state: { hpCurrent: 14, conditions: ['Prone'] }
+  }
+  const { app, page } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-barbarian-e2epro.json'), JSON.stringify(barbarian)), 'Test Barbarian', join(out, 'main', 'index.js'))
+  await expect(page.locator('.app-name')).toHaveText('Heroes Toolbox')
+  await expect(page.locator('.tag', { hasText: 'Prone' })).toHaveAttribute('title', /Restricted Movement\./)
+  await page.getByRole('button', { name: 'Search' }).click()
+  const results = await search(page, 'prone')
+  await results.filter({ hasText: 'condition' }).first().click()
+  await expect(page.locator('.search-text')).toContainText('Restricted Movement.')
+  await page.screenshot({ path: 'test-results/search.png' })
+  await search(page, 'goblin')
+  await expect(page.locator('.search-results li').first()).toBeVisible()
+  await expect(results.filter({ hasText: 'monster' })).toHaveCount(0)
+  await expect(results.filter({ hasText: /^Goblin Warrior/ })).toHaveCount(0)
   await app.close()
 })

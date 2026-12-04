@@ -64,8 +64,9 @@ export function TagList(props: {
   options?: string[]
   placeholder?: string
   emptyText?: string
+  describe?: (item: string) => string | undefined // hover text for an item
 }) {
-  const { items, onChange, editable, options, placeholder, emptyText } = props
+  const { items, onChange, editable, options, placeholder, emptyText, describe } = props
   const [draft, setDraft] = useState('')
   const [typing, setTyping] = useState(false)
   const remaining = (options ?? []).filter((o) => !items.includes(o))
@@ -90,7 +91,7 @@ export function TagList(props: {
     <div className="tag-list">
       {items.length === 0 && !editable && <span className="muted">{emptyText ?? 'None'}</span>}
       {items.map((item) => (
-        <span className="tag" key={item}>
+        <span className="tag" key={item} title={describe?.(item)}>
           {item}
           {editable && (
             <button className="tag-remove" title={`Remove ${item}`} onClick={() => onChange(items.filter((i) => i !== item))}>
