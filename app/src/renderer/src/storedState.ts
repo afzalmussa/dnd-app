@@ -1,5 +1,5 @@
 // Like useState, but remembers the value on this computer between sessions
-// (for layout preferences such as where the roll log is docked).
+// (for example the soundboard category or the encounter).
 // If browser storage is unavailable the value simply isn't remembered.
 
 import { useEffect, useState } from 'react'

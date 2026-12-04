@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyDamage, applyHealing, gainTempHp } from '../../src/shared/rules/hitPoints'
+import { applyDamage, applyHealing, deathSaveResult, gainTempHp } from '../../src/shared/rules/hitPoints'
 import { makeCharacter } from './helpers'
 
 function withHp(current: number, temp = 0) {
@@ -60,5 +60,36 @@ describe('gainTempHp', () => {
     expect(c.state.tempHp).toBe(6)
     gainTempHp(c, 9)
     expect(c.state.tempHp).toBe(9)
+  })
+})
+
+describe('deathSaveResult', () => {
+  it('counts a success and a failure', () => {
+    const c = withHp(0)
+    deathSaveResult(c, 'success')
+    deathSaveResult(c, 'failure')
+    expect(c.state.deathSaves).toEqual({ successes: 1, failures: 1 })
+  })
+
+  it('counts a natural 1 as two failures', () => {
+    const c = withHp(0)
+    deathSaveResult(c, 'nat1')
+    expect(c.state.deathSaves.failures).toBe(2)
+  })
+
+  it('gets you up with 1 HP on a natural 20', () => {
+    const c = withHp(0)
+    c.state.deathSaves = { successes: 1, failures: 2 }
+    deathSaveResult(c, 'nat20')
+    expect(c.state.hpCurrent).toBe(1)
+    expect(c.state.deathSaves).toEqual({ successes: 0, failures: 0 })
+  })
+
+  it('never goes above 3', () => {
+    const c = withHp(0)
+    c.state.deathSaves = { successes: 3, failures: 2 }
+    deathSaveResult(c, 'success')
+    deathSaveResult(c, 'nat1')
+    expect(c.state.deathSaves).toEqual({ successes: 3, failures: 3 })
   })
 })

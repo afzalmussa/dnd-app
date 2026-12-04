@@ -245,3 +245,26 @@ test('a fresh DM install starts without asking for a character', async () => {
   await expect(page.locator('.picker-backdrop')).toHaveCount(0)
   await app.close()
 })
+
+test('the sheet never rolls: no roll log, and death saves and hit dice take typed results', async () => {
+  const fighter = {
+    schemaVersion: 1, id: 'e2efighter', name: 'Test Fighter',
+    manualValues: { classes: [{ name: 'Fighter', subclass: '', level: 3, hitDie: 10 }], maxHp: 28, proficiencyBonus: 2, armorClass: 16, speed: 30, initiativeBonus: 0 },
+    state: { hpCurrent: 0 }
+  }
+  const { app, page } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-fighter-e2efig.json'), JSON.stringify(fighter)), 'Test Fighter')
+  await expect(page.locator('.hp-current')).toHaveText('0')
+  await expect(page.locator('.roll-log')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Roll', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Natural 20' }).click()
+  await expect(page.locator('.hp-current')).toHaveText('1')
+  const spend = page.getByRole('button', { name: 'Spend' })
+  await expect(spend).toBeDisabled()
+  await page.getByPlaceholder('d10 roll').fill('11')
+  await expect(spend).toBeDisabled()
+  await page.getByPlaceholder('d10 roll').fill('6')
+  await spend.click()
+  await expect(page.locator('.hp-current')).toHaveText('7')
+  await expect(page.locator('.hit-die-row')).toContainText('d10: 2 / 3')
+  await app.close()
+})

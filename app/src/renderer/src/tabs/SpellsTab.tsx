@@ -64,7 +64,7 @@ function SpellDetailsView({ details: d }: { details: SpellDetails | undefined })
 }
 
 export function SpellsTab() {
-  const { character, update, editing, rollD20 } = useSheet()
+  const { character, update, editing } = useSheet()
   const casting = character.spellcasting
   const dc = spellSaveDC(character)
   const attack = spellAttackBonus(character)
@@ -124,10 +124,10 @@ export function SpellsTab() {
             <span className="small-label">Save DC</span>
             <span className="stat-value">{dc ?? '–'}</span>
           </div>
-          <button className="stat clickable" disabled={attack === null} onClick={(e) => attack !== null && rollD20('Spell attack', attack, e)}>
+          <div className="stat">
             <span className="small-label">Spell attack</span>
             <span className="stat-value">{attack === null ? '–' : formatBonus(attack)}</span>
-          </button>
+          </div>
         </div>
       </Section>
 

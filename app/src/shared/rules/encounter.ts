@@ -88,12 +88,6 @@ export function turnOrder(state: EncounterState): Combatant[] {
     .map((x) => x.c)
 }
 
-export function rollInitiative(state: EncounterState, bonusFor: (c: Combatant) => number, random: () => number = Math.random): EncounterState {
-  const combatants = state.combatants.map((c) =>
-    c.player || c.initiative !== null ? c : { ...c, initiative: Math.floor(random() * 20) + 1 + bonusFor(c) })
-  return { ...state, combatants, turn: 0 }
-}
-
 // Moves to the next creature; after the last one a new round starts.
 export function nextTurn(state: EncounterState): EncounterState {
   const living = turnOrder(state).length

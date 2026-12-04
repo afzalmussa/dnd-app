@@ -71,17 +71,13 @@ label.checkbox { flex-direction: row; align-items: center; gap: 0.4rem; }
 .badge.good { background: var(--good-soft); color: var(--good); }
 .badge.danger { background: var(--accent-soft); color: var(--danger); }
 
-/* App frame: toolbar, optional message bar, then the workspace (sheet plus
-   docked roll log). Each part is pinned to its row, so the layout holds when
-   the message bar is hidden. */
+/* App frame: toolbar, optional message bar, then the workspace (the sheet).
+   Each part is pinned to its row, so the layout holds when the message bar is hidden. */
 .app { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); height: 100vh; }
 .toolbar { grid-row: 1; }
 .message { grid-row: 2; }
 .workspace { grid-row: 3; min-height: 0; min-width: 0; display: flex; }
-.workspace.dock-bottom, .workspace.dock-window { flex-direction: column; }
-.workspace.dock-right { flex-direction: row; }
 .main { flex: 1; min-height: 0; min-width: 0; }
-.log-slot { flex: 0 0 auto; display: flex; min-height: 0; min-width: 0; overflow: hidden; }
 
 .toolbar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; background: var(--bar); border-bottom: 2px solid var(--accent); }
 .toolbar .app-name { color: var(--accent-bright); margin-right: 1rem; font-family: var(--heading-font); font-size: 1.1rem; }
@@ -96,7 +92,7 @@ label.checkbox { flex-direction: row; align-items: center; gap: 0.4rem; }
 
 /* Top bar */
 .top-bar {
-  /* Wraps onto a second line when the sheet is narrow (e.g. log docked at the side). */
+  /* Wraps onto a second line when the sheet is narrow (e.g. a small window). */
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
@@ -137,8 +133,6 @@ label.checkbox { flex-direction: row; align-items: center; gap: 0.4rem; }
 .stat-value { font-size: 1.4rem; font-weight: 700; }
 .stat.big .stat-value { font-size: 1.8rem; }
 .inspiration.on { border-color: var(--gold); color: var(--gold); }
-.clickable { cursor: pointer; }
-.clickable:hover:not(:disabled) { background: var(--accent-soft); }
 
 /* Three columns */
 .columns { display: grid; grid-template-columns: 290px minmax(400px, 1fr) 270px; gap: 0.75rem; align-items: start; }
@@ -174,8 +168,8 @@ input.ability-score { width: 3.5rem; text-align: center; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 0.75rem; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); padding: 0.25rem; }
 td { padding: 0.25rem; border-bottom: 1px solid var(--panel-alt); vertical-align: middle; }
-.roll-chip { font-weight: 600; }
-.crit { margin-left: 0.3rem; }
+.roll-box { display: inline-flex; gap: 0.3rem; align-items: center; }
+.roll-box .num-input { width: 5.5rem; }
 .inventory .text-input { width: 100%; }
 .inventory .num-input { width: 4rem; }
 .inventory-totals { display: flex; gap: 1.5rem; margin-top: 0.5rem; color: var(--muted); }
@@ -210,31 +204,7 @@ td { padding: 0.25rem; border-bottom: 1px solid var(--panel-alt); vertical-align
 .pip.used { background: var(--accent-bright); }
 .uses-number { display: inline-flex; gap: 0.4rem; align-items: center; }
 
-/* Roll log */
-.roll-log { background: var(--panel); display: flex; flex-direction: column; min-height: 0; width: 100%; }
-.roll-log.dock-bottom { border-top: 2px solid var(--accent); }
-.roll-log.dock-right { border-left: 2px solid var(--accent); }
-.roll-log.dock-window { height: 100vh; }
-.roll-controls { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0.35rem 1rem; border-bottom: 1px solid var(--line); }
-.roll-controls .box-label { margin: 0 0.5rem 0 0; }
-.roll-modes, .dock-buttons { display: flex; gap: 0.3rem; }
-.dock-buttons { margin-left: auto; }
-.roll-log.dock-right .hint, .roll-log.dock-window .hint { display: none; }
-.roll-entries { list-style: none; margin: 0; padding: 0.2rem 1rem; overflow-y: auto; flex: 1; min-height: 0; }
-.roll-entries li { display: flex; flex-wrap: wrap; gap: 0 0.75rem; align-items: baseline; padding: 0.15rem 0; border-bottom: 1px solid var(--panel-alt); }
-.roll-total { font-weight: 700; font-size: 1.1rem; min-width: 2.5rem; color: var(--accent-bright); }
-.roll-label { font-weight: 600; }
-.roll-time { margin-left: auto; }
-.roll-entries li.nat20 .roll-total { color: var(--good); }
-.roll-entries li.nat1 .roll-total { color: var(--danger); }
-
-/* The bar between the sheet and the docked log. */
-.resize-handle { flex: 0 0 auto; background: var(--line); touch-action: none; }
-.resize-handle.vertical { height: 5px; cursor: row-resize; }
-.resize-handle.horizontal { width: 5px; cursor: col-resize; }
-.resize-handle:hover, .resize-handle:active { background: var(--accent-bright); }
-
-/* The popped-out log window. */
+/* A popped-out window. */
 .popout-body { margin: 0; background: var(--page); color: var(--ink); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
 .popout-root { height: 100vh; display: flex; }
 
@@ -324,25 +294,6 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .party-table th, .party-table td { border-bottom: 1px solid var(--line); padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
 .party-table td.low { color: #ff6b6b; font-weight: bold; }
 .modal.party-view { width: min(1300px, 97vw); }
-
-/* Roll results: bold and bigger. Green = the most the dice could roll, red = a natural 1 or the lowest
-   roll, yellow with "!" and 1px bigger = a natural 20. */
-.roll-total { font-weight: 800; font-size: 1.35rem; }
-.roll-total.max, .roll-entries li.max .roll-total { color: #3fb950; }
-.roll-total.min, .roll-total.nat1, .roll-entries li.min .roll-total, .roll-entries li.nat1 .roll-total { color: #ff4d4d; }
-.roll-total.nat20, .roll-entries li.nat20 .roll-total { color: #ffd43b; font-size: calc(1.35rem + 1px); }
-.roll-toast { position: fixed; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 0.9rem; background: var(--panel-alt); border: 1px solid var(--accent-dim); border-radius: 10px; padding: 0.6rem 1.2rem; box-shadow: 0 6px 24px rgba(0,0,0,0.6); cursor: pointer; }
-.roll-toast-total { font-weight: 800; font-size: 2.4rem; min-width: 3rem; text-align: center; color: var(--accent-bright); }
-.roll-toast-total.max { color: #3fb950; }
-.roll-toast-total.min, .roll-toast-total.nat1 { color: #ff4d4d; }
-.roll-toast-total.nat20 { color: #ffd43b; font-size: calc(2.4rem + 1px); }
-.roll-toast-text { display: flex; flex-direction: column; }
-
-/* A normal result is plain light text. Red is only for a natural 1 or when every die rolled 1. */
-.roll-total, .roll-entries li .roll-total, .roll-toast-total { color: var(--ink); }
-.roll-total.max, .roll-entries li.max .roll-total, .roll-toast-total.max { color: #3fb950; }
-.roll-total.min, .roll-total.nat1, .roll-entries li.min .roll-total, .roll-entries li.nat1 .roll-total, .roll-toast-total.min, .roll-toast-total.nat1 { color: #ff4d4d; }
-.roll-total.nat20, .roll-entries li.nat20 .roll-total, .roll-toast-total.nat20 { color: #ffd43b; }
 
 .wiki { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .wiki-bar { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 1rem; border-bottom: 1px solid var(--line); }

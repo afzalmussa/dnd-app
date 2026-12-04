@@ -53,14 +53,14 @@ function createWindow(): BrowserWindow {
 
   window.on('closed', stopMusic) // the hidden music window must not keep the app running
 
-  // The only extra window the app opens is the popped-out roll log, which is a
+  // The only extra window the app opens is the popped-out wiki, which is a
   // blank window the page draws into. Any other new-window request is refused.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url === 'about:blank' || url === '') {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          title: 'Roll Log',
+          title: APP_NAME,
           autoHideMenuBar: true,
           backgroundColor: '#110d0e',
           minWidth: 320,

@@ -1,4 +1,4 @@
-// Combat tab: attacks with clickable to-hit and damage rolls, then features
+// Combat tab: attacks with their to-hit bonus and damage dice, then features
 // grouped by how they are used (action, bonus action, reaction, free).
 
 import { newId } from '../../../shared/character'
@@ -74,7 +74,7 @@ export function CombatTab() {
 }
 
 function AttackTable() {
-  const { character, rollD20, rollDice } = useSheet()
+  const { character } = useSheet()
   return (
     <table className="attacks">
       <thead>
@@ -94,19 +94,8 @@ function AttackTable() {
           return (
             <tr key={attack.id}>
               <td>{attack.name}</td>
-              <td>
-                <button className="clickable roll-chip" onClick={(e) => rollD20(`${attack.name} attack`, bonus, e)}>
-                  {formatBonus(bonus)}
-                </button>
-              </td>
-              <td>
-                <button className="clickable roll-chip" onClick={() => rollDice(`${attack.name} damage`, damage)}>
-                  {damage} {attack.damageType}
-                </button>
-                <button className="small crit" title="Critical hit: roll the damage dice twice" onClick={() => rollDice(`${attack.name} damage`, damage, true)}>
-                  Crit
-                </button>
-              </td>
+              <td>{formatBonus(bonus)}</td>
+              <td>{damage} {attack.damageType}</td>
               <td>{attack.mastery}</td>
               <td>{attack.range}</td>
               <td className="muted">{attack.notes}</td>

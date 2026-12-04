@@ -2,19 +2,20 @@
 
 import { useState } from 'react'
 import { formatBonus, initiativeBonus } from '../../../shared/rules/abilities'
-import { applyDamage, applyHealing, gainTempHp } from '../../../shared/rules/hitPoints'
+import { applyDamage, applyHealing, deathSaveResult, gainTempHp } from '../../../shared/rules/hitPoints'
 import { healTrigger } from '../../../shared/rules/effects'
 import { longRest, shortRest, spendHitDie } from '../../../shared/rules/rest'
 import { classLabel, hitDicePools, maxHp, totalLevel } from '../../../shared/rules/summary'
 import { CLASS_NAMES } from '../../../shared/coreRules'
 import { ChoiceInput, NumberInput, TextInput, UsesTracker } from '../common/Inputs'
+import { RollBox } from '../common/RollBox'
 import { LevelUpWizard } from '../levelup/LevelUpWizard'
 import { useSheet } from '../SheetContext'
 import { resizeImage } from './portrait'
 import { SheetCheck } from './SheetCheck'
 
 export function TopBar() {
-  const { character, update, editing, rollD20, rollDice } = useSheet()
+  const { character, update, editing } = useSheet()
   const [amount, setAmount] = useState<number | null>(null)
   const [levelingUp, setLevelingUp] = useState(false)
   const [note, setNote] = useState('')
@@ -41,14 +42,6 @@ export function TopBar() {
       if (kind === 'temp') gainTempHp(c, amount)
     })
     setAmount(null)
-  }
-
-  function spendDie(die: number) {
-    const roll = rollDice(`Hit die (d${die})`, `1d${die}`)
-    if (roll === null) return
-    update((c) => {
-      spendHitDie(c, die, roll, max)
-    })
   }
 
   async function saveSheet(run: () => Promise<string | null>, done: string) {
@@ -152,9 +145,14 @@ export function TopBar() {
             <span>
               d{pool.die}: {pool.total - pool.used} / {pool.total}
             </span>
-            <button className="small" disabled={pool.used >= pool.total} onClick={() => spendDie(pool.die)}>
-              Spend
-            </button>
+            {pool.used < pool.total && (
+              <RollBox
+                sides={pool.die}
+                label={`d${pool.die} roll`}
+                button="Spend"
+                onRoll={(roll) => update((c) => { spendHitDie(c, pool.die, roll, max) })}
+              />
+            )}
           </div>
         ))}
         {levelingUp && <LevelUpWizard onClose={() => setLevelingUp(false)} />}
@@ -183,14 +181,10 @@ export function TopBar() {
       </div>
 
       <div className="top-stats">
-        <button
-          className="stat clickable"
-          title="Roll initiative (Shift: advantage, Ctrl: disadvantage)"
-          onClick={(e) => rollD20('Initiative', initiativeBonus(character), e)}
-        >
+        <div className="stat">
           <span className="small-label">Initiative</span>
           <span className="stat-value">{formatBonus(initiativeBonus(character))}</span>
-        </button>
+        </div>
         {editing && (
           <label className="small-label">
             Extra initiative
@@ -262,7 +256,7 @@ function ClassEditor() {
 }
 
 function DeathSaves() {
-  const { character, update, rollD20 } = useSheet()
+  const { character, update } = useSheet()
   const saves = character.state.deathSaves
   return (
     <div className="death-saves">
@@ -271,7 +265,11 @@ function DeathSaves() {
       <UsesTracker max={3} used={saves.successes} onChange={(n) => update((c) => { c.state.deathSaves.successes = n })} />
       <span className="small-label">Failures</span>
       <UsesTracker max={3} used={saves.failures} onChange={(n) => update((c) => { c.state.deathSaves.failures = n })} />
-      <button className="small" onClick={(e) => rollD20('Death save', 0, e)}>Roll</button>
+      {(
+        [['success', 'Success'], ['failure', 'Failure'], ['nat20', 'Natural 20'], ['nat1', 'Natural 1']] as const
+      ).map(([result, text]) => (
+        <button className="small" key={result} onClick={() => update((c) => deathSaveResult(c, result))}>{text}</button>
+      ))}
     </div>
   )
 }

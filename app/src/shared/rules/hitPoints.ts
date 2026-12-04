@@ -29,3 +29,16 @@ export function gainTempHp(character: CharacterFile, amount: number): void {
     character.state.tempHpExpires = null
   }
 }
+
+// A death saving throw rolled at the table (2024 rules): a natural 1 is two failures,
+// a natural 20 puts you back on your feet with 1 HP.
+export function deathSaveResult(c: CharacterFile, result: 'success' | 'failure' | 'nat20' | 'nat1'): void {
+  if (result === 'nat20') {
+    c.state.hpCurrent = 1
+    c.state.deathSaves = { successes: 0, failures: 0 }
+    return
+  }
+  const saves = c.state.deathSaves
+  if (result === 'success') saves.successes = Math.min(3, saves.successes + 1)
+  else saves.failures = Math.min(3, saves.failures + (result === 'nat1' ? 2 : 1))
+}

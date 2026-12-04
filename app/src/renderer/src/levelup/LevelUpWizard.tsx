@@ -12,6 +12,7 @@ import {
 import type { Ability } from '../../../shared/schema/character'
 import type { CharacterFile } from '../../../shared/schema/character'
 import { useRulesData } from '../rulesData'
+import { RollBox } from '../common/RollBox'
 import { useSheet } from '../SheetContext'
 
 const STEPS = ['Class', 'Hit points', 'What you gain', 'Your choices', 'Review']
@@ -45,7 +46,7 @@ function PickList(props: { options: { id: string; label: string; detail?: string
 }
 
 export function LevelUpWizard({ onClose }: { onClose: () => void }) {
-  const { character, update, rollDice } = useSheet()
+  const { character, update } = useSheet()
   const { data, error } = useRulesData()
   const [step, setStep] = useState(0)
   const [classId, setClassId] = useState('')
@@ -203,14 +204,8 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
             <h3>Hit points for {plan.className} level {plan.newClassLevel}</h3>
             <p>Hit die d{plan.hitDie}, Constitution modifier {mod(character, 'con') >= 0 ? '+' : ''}{mod(character, 'con')}. At least 1 hit point is always gained.</p>
             <label><input type="radio" checked={choices.hp.method === 'average'} onChange={() => setChoices({ ...choices, hp: { method: 'average', value: 0 } })} /> Take the average ({plan.averageHp})</label><br />
-            <label>
-              <input type="radio" checked={choices.hp.method === 'rolled'} onChange={() => {
-                const roll = rollDice(`Level-up HP (d${plan.hitDie})`, `1d${plan.hitDie}`)
-                setChoices({ ...choices, hp: { method: 'rolled', value: roll ?? 1 } })
-              }} /> Roll d{plan.hitDie}
-            </label>
-            {choices.hp.method === 'rolled' && <span> rolled <strong>{choices.hp.value}</strong>{' '}
-              <button className="small" onClick={() => setChoices({ ...choices, hp: { method: 'rolled', value: rollDice(`Level-up HP (d${plan.hitDie})`, `1d${plan.hitDie}`) ?? 1 } })}>Roll again</button></span>}
+            <RollBox sides={plan.hitDie} label={`d${plan.hitDie} roll`} button="Use roll" onRoll={(value) => setChoices({ ...choices, hp: { method: 'rolled', value } })} />
+            {choices.hp.method === 'rolled' && <span> rolled <strong>{choices.hp.value}</strong></span>}
             <p className="muted">Gain: {Math.max(1, (choices.hp.method === 'average' ? plan.averageHp : choices.hp.value) + mod(character, 'con'))} hit points.</p>
           </section>
         )}

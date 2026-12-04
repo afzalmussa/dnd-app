@@ -1,7 +1,6 @@
-// The app window: toolbar, the open character, autosave and the roll log.
+// The app window: toolbar, the open character and autosave.
 
-import { exhaustionRollPenalty } from '../../shared/rules/exhaustion'
-import { lazy, Suspense, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createBlankCharacter } from '../../shared/character'
 import { APP_NAME, PLAYER_EDITION } from './edition'
 
@@ -13,16 +12,12 @@ const PartyView = PLAYER_EDITION ? (_: { onClose: () => void }) => null : lazy((
 import { WikiView } from './wiki/WikiView'
 import { ContentEditor } from './editor/ContentEditor'
 import { SettingsDialog } from './settings/SettingsDialog'
-import type { RollMode } from '../../shared/rules/dice'
 import type { CharacterFile } from '../../shared/schema/character'
 import { CharacterPicker } from './CharacterPicker'
 import { PopoutWindow } from './PopoutWindow'
-import { ResizeHandle } from './ResizeHandle'
-import { RollLog, type DockPosition } from './RollLog'
-import { d20Entry, diceEntry, rollClass, rollText, type RollEntry } from './rolls'
 import { Sheet } from './sheet/Sheet'
 import { SheetContext, type SheetContextValue } from './SheetContext'
-import { campaignKey, useStoredState } from './storedState'
+import { campaignKey } from './storedState'
 
 type SaveStatus = 'saved' | 'saving' | 'unsaved' | { error: string }
 
@@ -66,28 +61,6 @@ export default function App() {
     try { localStorage.setItem(campaignKey('dm.lastScreen'), showSound ? 'sound' : showEncounters ? 'encounters' : showWiki ? 'wiki' : 'sheet') } catch { /* not remembered */ }
   }, [showWiki, showEncounters, showSound, role])
   const [message, setMessage] = useState<string | null>(null)
-  const [rolls, setRolls] = useState<RollEntry[]>([])
-  const [rollMode, setRollMode] = useState<RollMode>('normal')
-
-  // Where the roll log sits and how big it is, remembered between sessions.
-  const [dock, setDock] = useStoredState<DockPosition>('rollLog.dock', 'bottom')
-  const [logSize, setLogSize] = useStoredState('rollLog.size', { bottom: 180, right: 380 })
-  const [logCollapsed, setLogCollapsed] = useStoredState('rollLog.collapsed', false)
-  const workspace = useRef<HTMLDivElement>(null)
-
-  // Called while the resize bar is dragged. The log's new size is the distance
-  // from the pointer to the bottom (or right) edge of the window, kept within limits.
-  function resizeLog(pointer: { x: number; y: number }) {
-    const area = workspace.current!.getBoundingClientRect()
-    if (dock === 'bottom') {
-      const height = Math.min(Math.max(area.bottom - pointer.y, 80), area.height * 0.8)
-      setLogSize({ ...logSize, bottom: Math.round(height) })
-    } else {
-      const width = Math.min(Math.max(area.right - pointer.x, 240), area.width * 0.7)
-      setLogSize({ ...logSize, right: Math.round(width) })
-    }
-  }
-
   // Changes since the last save. A ref, not state, because changing it should
   // not redraw the screen; it only tells the autosave whether to run.
   const dirty = useRef(false)
@@ -120,33 +93,6 @@ export default function App() {
       return draft
     })
     dirty.current = true
-  }
-
-  const [toast, setToast] = useState<RollEntry | null>(null)
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  function addRoll(entry: RollEntry) {
-    setRolls((previous) => [entry, ...previous].slice(0, 100))
-    setToast(entry)
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(null), 4000)
-  }
-
-  function rollD20(label: string, bonus: number, event?: MouseEvent) {
-    const mode: RollMode = event?.shiftKey ? 'advantage' : event?.ctrlKey ? 'disadvantage' : rollMode
-    // 2024 Exhaustion: every D20 Test is reduced by 2 per level.
-    const penalty = character ? exhaustionRollPenalty(character.state.exhaustion) : 0
-    addRoll(d20Entry(penalty ? `${label} (Exhaustion -${penalty})` : label, bonus - penalty, mode))
-  }
-
-  function rollDice(label: string, expression: string, critical = false): number | null {
-    const entry = diceEntry(label, expression, critical)
-    if (!entry) {
-      setMessage(`Can't roll "${expression}". Damage should look like 1d8, 2d6+1 or 1d10+1d6.`)
-      return null
-    }
-    addRoll(entry)
-    return entry.total
   }
 
   async function open(name: string) {
@@ -203,20 +149,7 @@ export default function App() {
     }
   }
 
-  const context: SheetContextValue | null = character && { character, update, editing, rollD20, rollDice }
-
-  const rollLog = (
-    <RollLog
-      entries={rolls}
-      mode={rollMode}
-      onModeChange={setRollMode}
-      onClear={() => setRolls([])}
-      dock={dock}
-      onDockChange={setDock}
-      collapsed={logCollapsed}
-      onCollapsedChange={setLogCollapsed}
-    />
-  )
+  const context: SheetContextValue | null = character && { character, update, editing }
 
   return (
     <div className="app">
@@ -255,16 +188,6 @@ export default function App() {
         </span>
       </header>
 
-      {toast && (
-        <div className="roll-toast" role="status" onClick={() => setToast(null)}>
-          <span className={`roll-toast-total ${rollClass(toast)}`}>{rollText(toast)}</span>
-          <span className="roll-toast-text">
-            <strong>{toast.label}</strong>
-            <span className="muted">{toast.detail}</span>
-          </span>
-        </div>
-      )}
-
       {message && (
         <div className="message" role="status">
           {message}
@@ -273,7 +196,7 @@ export default function App() {
       )}
 
       {showSound && role === 'dm' && !PLAYER_EDITION ? <Suspense fallback={null}><SoundboardTab /></Suspense> : showEncounters && role === 'dm' && !PLAYER_EDITION ? <Suspense fallback={null}><EncountersTab /></Suspense> : showWiki ? <WikiView onClose={() => setShowWiki(false)} onPopOut={() => { setShowWiki(false); setWikiPopped(true) }} /> : (
-      <div ref={workspace} className={`workspace dock-${dock}`}>
+      <div className="workspace">
         <main className="main">
           {context ? (
             <SheetContext.Provider value={context}>
@@ -283,22 +206,6 @@ export default function App() {
             !showPicker && <p className="muted">No character open.</p>
           )}
         </main>
-
-        {dock === 'window' ? (
-          <PopoutWindow title="Roll Log" onClose={() => setDock('bottom')}>
-            {rollLog}
-          </PopoutWindow>
-        ) : (
-          <>
-            {!logCollapsed && <ResizeHandle direction={dock === 'bottom' ? 'vertical' : 'horizontal'} onResize={resizeLog} />}
-            <div
-              className="log-slot"
-              style={logCollapsed ? undefined : dock === 'bottom' ? { height: logSize.bottom } : { width: logSize.right }}
-            >
-              {rollLog}
-            </div>
-          </>
-        )}
       </div>
       )}
 

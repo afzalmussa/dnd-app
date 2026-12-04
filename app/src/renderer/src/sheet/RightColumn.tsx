@@ -1,6 +1,6 @@
 // Right column: AC, speed, resources, defenses, conditions, senses.
 
-import { clampExhaustion, effectiveSpeed, exhaustionSpeedPenalty } from '../../../shared/rules/exhaustion'
+import { clampExhaustion, effectiveSpeed, exhaustionRollPenalty, exhaustionSpeedPenalty } from '../../../shared/rules/exhaustion'
 import { CONDITIONS, DAMAGE_TYPES } from '../../../shared/coreRules'
 import { passivePerception } from '../../../shared/rules/abilities'
 import { armorClass, walkSpeed } from '../../../shared/rules/summary'
@@ -87,6 +87,7 @@ export function RightColumn() {
             min={0}
             onChange={(v) => update((c) => { c.state.exhaustion = clampExhaustion(v ?? 0) })}
           />
+          {character.state.exhaustion > 0 && <span className="warning small">D20 Tests -{exhaustionRollPenalty(character.state.exhaustion)}</span>}
         </div>
       </Section>
 

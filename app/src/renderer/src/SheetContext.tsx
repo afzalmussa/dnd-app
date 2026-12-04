@@ -1,7 +1,7 @@
-// Shares the open character, the edit switch and the dice roller with every
-// part of the sheet, so they don't have to be passed down through each component.
+// Shares the open character and the edit switch with every part of the sheet,
+// so they don't have to be passed down through each component.
 
-import { createContext, useContext, type MouseEvent } from 'react'
+import { createContext, useContext } from 'react'
 import type { CharacterFile } from '../../shared/schema/character'
 
 export interface SheetContextValue {
@@ -10,9 +10,6 @@ export interface SheetContextValue {
   // The function gets a copy, so it can change it directly.
   update: (change: (draft: CharacterFile) => void) => void
   editing: boolean
-  // Shift-click rolls with advantage, Ctrl-click with disadvantage.
-  rollD20: (label: string, bonus: number, event?: MouseEvent) => void
-  rollDice: (label: string, expression: string, critical?: boolean) => number | null
 }
 
 export const SheetContext = createContext<SheetContextValue | null>(null)

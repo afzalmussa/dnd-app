@@ -26,7 +26,7 @@ const LEVEL_TITLE: Record<ProficiencyLevel, string> = {
 }
 
 export function LeftColumn() {
-  const { character, update, editing, rollD20 } = useSheet()
+  const { character, update, editing } = useSheet()
   const pb = character.manualValues.proficiencyBonus
 
   return (
@@ -46,13 +46,7 @@ export function LeftColumn() {
           {ABILITIES.map((ability) => (
             <div className="ability" key={ability.id}>
               <div className="ability-name">{ability.name}</div>
-              <button
-                className="ability-mod clickable"
-                title={`${ability.name} check (Shift: advantage, Ctrl: disadvantage)`}
-                onClick={(e) => rollD20(`${ability.name} check`, mod(character, ability.id), e)}
-              >
-                {formatBonus(mod(character, ability.id))}
-              </button>
+              <div className="ability-mod" title={`${ability.name} check`}>{formatBonus(mod(character, ability.id))}</div>
               {editing ? (
                 <NumberInput
                   className="ability-score"
@@ -77,9 +71,7 @@ export function LeftColumn() {
                     })
                   }
                 />
-                <button className="clickable save-bonus" onClick={(e) => rollD20(`${ability.name} save`, saveBonus(character, ability.id), e)}>
-                  Save {formatBonus(saveBonus(character, ability.id))}
-                </button>
+                <span className="save-bonus">Save {formatBonus(saveBonus(character, ability.id))}</span>
               </div>
             </div>
           ))}
@@ -97,11 +89,11 @@ export function LeftColumn() {
                   title={`${LEVEL_TITLE[level]} (click to change)`}
                   onClick={() => update((c) => { c.proficiencies.skills[skill.id] = NEXT_LEVEL[level] })}
                 />
-                <button className="clickable skill-name" onClick={(e) => rollD20(skill.name, skillBonus(character, skill.id), e)}>
+                <div className="skill-name">
                   <span>{skill.name}</span>
                   <span className="muted small">{skill.ability.toUpperCase()}</span>
                   <span className="skill-bonus">{formatBonus(skillBonus(character, skill.id))}</span>
-                </button>
+                </div>
               </div>
             )
           })}

@@ -1,18 +1,18 @@
-// Shows its children in a separate window (used for the popped-out roll log and wiki).
+// Shows its children in a separate window (used for the popped-out wiki).
 //
 // How it works: window.open('') makes an empty window that belongs to this
-// app, and React's createPortal draws part of our page into it. The log in
-// the popup is still the same React component, so new rolls appear there
+// app, and React's createPortal draws part of our page into it. What is in
+// the popup is still the same React component, so changes appear there
 // straight away with no messages passed between windows.
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-export function PopoutWindow(props: { title: string; name?: string; size?: string; onClose: () => void; children: ReactNode }) {
+export function PopoutWindow(props: { title: string; name: string; size: string; onClose: () => void; children: ReactNode }) {
   const [container, setContainer] = useState<HTMLElement | null>(null)
 
   useEffect(() => {
-    const popup = window.open('', props.name ?? 'roll-log', props.size ?? 'width=560,height=640')
+    const popup = window.open('', props.name, props.size)
     if (!popup) {
       props.onClose()
       return
@@ -38,15 +38,15 @@ export function PopoutWindow(props: { title: string; name?: string; size?: strin
     popup.document.body.appendChild(root)
     setContainer(root)
 
-    // Closing the popup with its own X puts the log back in the main window.
+    // Closing the popup with its own X tells the main window.
     const closedByUser = () => props.onClose()
     popup.addEventListener('pagehide', closedByUser)
     return () => {
       popup.removeEventListener('pagehide', closedByUser)
       popup.close()
     }
-    // The empty list means: open the window once when the log is popped out,
-    // and close it when the log is docked again.
+    // The empty list means: open the window once when it is popped out,
+    // and close it when it is put back.
   }, [])
 
   return container ? createPortal(props.children, container) : null
