@@ -224,8 +224,29 @@ describe('createCharacter', () => {
     expect(ids).toEqual(expect.arrayContaining(['background.feat', 'background.tool']))
     const { character: c, notes } = createCharacter(setPicks(choices, 'background.feat', ['feat.Keen']), DATA)
     expect(c.origin.originFeat).toBe('Keen')
-    expect(c.customEffects.map((e) => e.name)).toEqual(expect.arrayContaining(['Keen', 'Old Gift', 'Languages (Relic)']))
+    expect(c.customEffects.map((e) => e.name)).toEqual(expect.arrayContaining(['Keen', 'Old Gift']))
     expect(notes.join(' ')).toContain('Old Gift')
+  })
+
+  it("adds a legacy background's named language and keeps a language choice as text", () => {
+    const choices = setPicks(complete({ backgroundId: old.id, increases: { dex: 1, int: 1, wis: 1 } }), 'background.feat', ['feat.Keen'])
+    const { character: c, notes } = createCharacter(choices, DATA)
+    expect(c.proficiencies.languages).toContain('Giant')
+    expect(c.customEffects.map((e) => e.name)).not.toContain('Languages (Relic)')
+    expect(notes.join(' ')).not.toContain('Relic languages')
+    expect(creationProblems(setPicks(choices, 'species.languages', ['Giant', 'Draconic']), DATA)).toEqual(['Giant is already granted by your background. Choose another language.'])
+    const chooser = { ...old, languages: 'Giant and one other language of your choice' }
+    const other = createCharacter(choices, { ...DATA, backgrounds: [chooser] })
+    expect(other.character.proficiencies.languages).toContain('Giant')
+    expect(other.character.customEffects.find((e) => e.name === 'Languages (Relic)')?.description).toBe(chooser.languages)
+  })
+
+  it("notes a species spell ability that is not the class's", () => {
+    const choices = complete({ classId: mage.id, speciesId: fey.id })
+    const { character: c, notes } = createCharacter({ ...choices, speciesPicks: { ...choices.speciesPicks, spellAbility: 'cha' } }, DATA)
+    expect(c.spellcasting.ability).toBe('int')
+    expect(notes).toContain("Fey spells use Charisma; the sheet's spellcasting ability is Intelligence.")
+    expect(createCharacter({ ...choices, speciesPicks: { ...choices.speciesPicks, spellAbility: 'int' } }, DATA).notes.join(' ')).not.toContain('Fey spells use')
   })
 
   it('refuses to build while something is missing', () => {
@@ -327,5 +348,22 @@ describe.skipIf(!existsSync(pack))('creating every class from the real data pack
         if (['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard'].includes(cls.name)) expect(c.spellcasting.slotsMax[0], cls.name).toBe(2)
       }
     })
+  })
+
+  it('asks every class with level 1 Weapon Mastery for its masteries', () => {
+    const data = real()
+    const masters = data.classes.filter((cls) => cls.features.some((f) => f.level === 1 && f.name === 'Weapon Mastery'))
+    expect(masters.map((c) => c.name)).toEqual(['Barbarian', 'Fighter', 'Paladin', 'Ranger', 'Rogue'])
+    for (const cls of masters) {
+      const req = creatorRequirements(complete({ classId: cls.id }, data), data).find((r) => r.id === `${cls.id}.1.mastery`)
+      expect(req?.count, cls.name).toBe(cls.name === 'Fighter' ? 3 : 2)
+    }
+  })
+
+  it('asks for a written note only where the feature has a choice', () => {
+    const data = real()
+    const notes = data.classes.flatMap((cls) => creatorRequirements(complete({ classId: cls.id }, data), data)
+      .filter((r) => r.count === 0 && /write down what you chose/.test(r.prompt)).map((r) => r.prompt.split(':')[0]))
+    expect(notes).toEqual(['Eldritch Invocations'])
   })
 })

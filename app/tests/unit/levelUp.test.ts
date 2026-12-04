@@ -135,3 +135,26 @@ describe('multiclassing (2024 PHB pages 43-44)', () => {
     expect(multiclassProblems(c, druid, [druid, barb], 13)).toEqual([])
   })
 })
+
+describe('weapon mastery without a table column', () => {
+  // Like the PHB's Paladin, Ranger and Rogue: a level 1 feature, no "Weapon Mastery" column.
+  const masteryClass = (text: string): ClassData => {
+    const cls = fakeClass()
+    return { ...cls, features: [...cls.features, { id: 'wm', name: 'Weapon Mastery', level: 1, text }] }
+  }
+  const sword = { id: 'w1', name: 'Sword', category: 'weapon', weight: 3, mastery: 'Sap', rarity: null, attunement: false, charges: null, cost: null, book: 'phb24', ruleset: '2024' }
+  const mastery = (cls: ClassData, c: ReturnType<typeof character>) =>
+    planLevelUp(c, cls, { ...data(cls), weapons: [sword] }).requirements.find((r) => r.kind === 'weaponMastery')
+
+  it('asks for the number of kinds the feature text names, at level 1 only', () => {
+    expect(mastery(masteryClass('Use the mastery properties of two kinds of weapons of your choice.'), character(0))).toMatchObject({ count: 2, options: ['Sword (Sap)'] })
+    expect(mastery(masteryClass('Use the mastery properties of three kinds of weapons.'), character(0))).toMatchObject({ count: 3 })
+    expect(mastery(masteryClass('Use mastery properties.'), character(0))).toMatchObject({ count: 2 })
+    expect(mastery(masteryClass('Two kinds.'), character(1))).toBeUndefined()
+  })
+
+  it('asks when the class is gained by multiclassing', () => {
+    const c = makeCharacter((x) => { x.manualValues.classes = [{ name: 'Other', subclass: '', level: 3, hitDie: 8 }] })
+    expect(mastery(masteryClass('Two kinds of weapons.'), c)).toMatchObject({ count: 2 })
+  })
+})

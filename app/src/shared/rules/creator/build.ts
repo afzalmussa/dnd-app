@@ -122,6 +122,13 @@ function readTools(printed: (string | null | undefined)[]): { fixed: string[]; c
   return out
 }
 
+// A legacy background's languages: plain names are known; anything else ("one other language of your choice") is a choice.
+function backgroundLanguages(background: BackgroundInfo | undefined): { fixed: string[]; choice: boolean } {
+  const parts = background?.languages ? straight(background.languages).split(/,\s*|\s+and\s+/) : []
+  const fixed = parts.filter((part) => LANGUAGES.includes(part))
+  return { fixed, choice: fixed.length < parts.length }
+}
+
 function selected(choices: CreatorChoices, data: CreatorData) {
   const cls = data.classes.find((c) => c.id === choices.classId)
   const background = data.backgrounds.find((b) => b.id === choices.backgroundId)
@@ -189,7 +196,7 @@ function draft(choices: CreatorChoices, data: CreatorData): { c: CharacterFile; 
     ...s.backgroundTools.fixed, ...s.classTools.fixed, choices.backgroundTool, ...choices.classTools, ...(choices.picks['class.toolReplacement'] ?? [])
   ].filter(Boolean))
   const featureLanguages = s.features.flatMap((f) => LANGUAGES.filter((l) => l === straight(f.name)))
-  p.languages = unique(['Common', ...choices.languages, ...featureLanguages, ...(choices.picks['class.language'] ?? [])])
+  p.languages = unique(['Common', ...backgroundLanguages(s.background).fixed, ...choices.languages, ...featureLanguages, ...(choices.picks['class.language'] ?? [])])
 
   if (s.species) {
     for (const x of [...s.species.spells, ...s.options.flatMap((o) => o.spells ?? [])]) {
@@ -310,7 +317,8 @@ export function creatorRequirements(choices: CreatorChoices, data: CreatorData):
   if (s.cls && hasLevelOne(s.cls)) {
     const asked = new Set(start.requirements.map((r) => r.id))
     // These features have real choices above, so planLevelUp's written note for them is dropped.
-    const replaced = s.features.filter((f) => (f.name === 'Fighting Style' && asked.has('class.style')) || (/ Order$/.test(f.name) && asked.has('class.order')))
+    const replaced = s.features.filter((f) => (f.name === 'Fighting Style' && asked.has('class.style')) || (/ Order$/.test(f.name) && asked.has('class.order')) ||
+      (f.name === "Thieves' Cant" && out.some((r) => r.id === 'class.language')))
       .map((f) => `${s.cls!.id}.1.choice.${f.id}`)
     const book = asked.has('class.spellbook') ? new Set(choices.picks['class.spellbook']) : null
     for (const r of planLevelUp(start.c, s.cls, data).requirements.filter((x) => !replaced.includes(x.id)).map(fromPlan)) {
@@ -393,7 +401,7 @@ export function creationProblems(choices: CreatorChoices, data: CreatorData): st
     ['your class', [...s.classTools.fixed.filter((t) => !s.doubledTools.includes(t)), ...p.classTools, ...(p.picks['class.toolReplacement'] ?? [])]],
     ...featPicks.map((f): [string, string[]] => [f.source, f.ids.filter((id) => !isSkill(id))])
   ], (t) => t)
-  twice('language', [['your species step', p.languages], ['your class', p.picks['class.language'] ?? []]], (l) => l)
+  twice('language', [['your background', backgroundLanguages(s.background).fixed], ['your species step', p.languages], ['your class', p.picks['class.language'] ?? []]], (l) => l)
 
   for (const side of ['class', 'background'] as const) {
     const { options, chosen } = equipmentOption(p, data, side)
@@ -446,6 +454,9 @@ export function createCharacter(choices: CreatorChoices, data: CreatorData): { c
   const feats = startingFeats(p, data)
   const featAbilities = feats.flatMap((f) => (p.picks[`feat.${f.key}.ability`]?.[0] as Ability | undefined) ?? [])
   c.spellcasting.ability = classAbility ?? (c.spells.length ? speciesAbility ?? featAbilities[0] ?? null : null)
+  if (species.spellAbilityOptions.length && c.spellcasting.ability && speciesAbility !== c.spellcasting.ability) {
+    notes.push(`${species.name} spells use ${abilityName(speciesAbility)}; the sheet's spellcasting ability is ${abilityName(c.spellcasting.ability)}.`)
+  }
   for (const other of unique(featAbilities).filter((a) => a !== c.spellcasting.ability)) {
     notes.push(`Magic Initiate spells use ${abilityName(other)}; the sheet's spellcasting ability is ${abilityName(c.spellcasting.ability ?? '')}.`)
   }
@@ -472,9 +483,9 @@ export function createCharacter(choices: CreatorChoices, data: CreatorData): { c
     c.customEffects.push(featEffect(background.grantedFeat, `${background.name} (legacy)`, granted?.text ?? `Granted by the ${background.name} background. See its book for the rules.`))
     notes.push(`${background.grantedFeat} (from ${background.name}): recorded as a feature. Apply its benefits by hand.`)
   }
-  if (background.languages) {
-    c.customEffects.push(featEffect(`Languages (${background.name})`, `${background.name} (legacy)`, background.languages))
-    notes.push(`${background.name} languages (${background.languages}): recorded as a feature, not added to your languages.`)
+  if (backgroundLanguages(background).choice) {
+    c.customEffects.push(featEffect(`Languages (${background.name})`, `${background.name} (legacy)`, background.languages!))
+    notes.push(`${background.name} languages (${background.languages}): the language you choose is recorded as a feature. Add it to your languages by hand.`)
   }
 
   // After the level 1 features, so that Unarmored Defense counts towards Armor Class.

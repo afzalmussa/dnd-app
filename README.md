@@ -76,7 +76,7 @@ The creator needs the species, background and class data. After an app update th
 Check the Review step's notes and the new features' text: these are recorded as text, for you to apply by hand.
 
 - Fighting Styles other than Defense; the Healer, Lucky, Savage Attacker and Tavern Brawler feats; parts of others (Alert's initiative swap, Crafter's discount and crafting, Musician's song, changing a Magic Initiate spell).
-- A legacy background's feat and languages, and the Thaumaturge or Magician skill bonus.
+- A legacy background's feat and any language it lets you choose (a named language, such as Giant, is added for you), and the Thaumaturge or Magician skill bonus.
 - Eldritch Invocations and other written choices, which you type. The Fighting Style a Paladin or Ranger gets at level 2 is also a typed note.
 - A feat taken through Ability Score Improvement adds its text only (Tough on a character made in the creator also adds its hit points).
 

@@ -49,7 +49,7 @@ describe('parseEquipment', () => {
   it('matches reversed names and keeps the names it cannot count or find', () => {
     const [a] = parseEquipment('Choose A or B: (A) Traveler\'s Clothes, Iron Pot, 2 Pouches, 20 Arrows, Book (prayers), Healer’s Kit, Parchment (10 sheets), 8 GP; or (B) 50 GP', ITEMS)
     expect(a.items.map((i) => [i.name, i.quantity, i.item?.name ?? null])).toEqual([
-      ['Clothes, Traveler\'s', 1, 'Clothes, Traveler\'s'], ['Pot, Iron', 1, 'Pot, Iron'], ['Pouch', 2, 'Pouch'], ['20 Arrows', 1, null],
+      ['Clothes, Traveler\'s', 1, 'Clothes, Traveler\'s'], ['Pot, Iron', 1, 'Pot, Iron'], ['Pouch', 2, 'Pouch'], ['Arrows', 20, null],
       ['Book (prayers)', 1, null], ['Healer\'s Kit', 1, 'Healer\'s Kit'], ['Parchment', 10, 'Parchment']
     ])
   })
@@ -173,7 +173,7 @@ describe.skipIf(!existsSync(pack))('starting equipment in the real data pack', (
       for (const o of options) for (const i of o.items) if (!i.item) unmatched.add(i.name)
     }
     expect([...unmatched].sort()).toEqual([
-      '20 Arrows', '20 Bolts', 'Artisan\'s Tools (same as above)', 'Artisan\'s Tools or Musical Instrument chosen for the tool proficiency above', 'Spellbook'
+      'Arrows', 'Artisan\'s Tools (same as above)', 'Artisan\'s Tools or Musical Instrument chosen for the tool proficiency above', 'Bolts', 'Spellbook'
     ])
   })
 })

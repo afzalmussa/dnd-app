@@ -283,7 +283,9 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
     const proficient = SKILLS.filter((s) => character.proficiencies.skills[s.id] === 'proficient')
     requirements.push({ kind: 'expertise', id: rid('expertise'), count: 2, prompt: 'Expertise: choose 2 skills you are proficient in', options: proficient.map((s) => ({ id: s.id, name: s.name })) })
   }
-  const masteryGain = numberColumn(row, 'Weapon Mastery') - numberColumn(before, 'Weapon Mastery')
+  // Paladin, Ranger and Rogue have the level 1 feature but no table column: its text says how many kinds.
+  const masteryText = 'Weapon Mastery' in row.columns ? undefined : features.find((f) => f.name === 'Weapon Mastery')?.text
+  const masteryGain = masteryText !== undefined ? (/\bthree kinds\b/i.test(masteryText) ? 3 : 2) : numberColumn(row, 'Weapon Mastery') - numberColumn(before, 'Weapon Mastery')
   if (masteryGain > 0 || (newClassLevel === 1 && numberColumn(row, 'Weapon Mastery') > 0)) {
     const count = Math.max(masteryGain, numberColumn(row, 'Weapon Mastery') && newClassLevel === 1 ? numberColumn(row, 'Weapon Mastery') : masteryGain)
     requirements.push({
@@ -293,10 +295,11 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
   }
 
   // Other features that ask the player to choose something: describe them and record the choice as a note.
-  const choiceWords = ['fighting style', 'metamagic', 'eldritch invocations', 'pact', 'divine order', 'primal order', 'favored enemy', 'scholar', 'blessed strikes', 'land', 'draconic', 'bonus proficiencies']
+  const choiceWords = ['fighting style', 'metamagic', 'eldritch invocations', 'divine order', 'primal order', 'scholar', 'blessed strikes', 'land', 'draconic', 'bonus proficiencies']
+  const noChoice = ['arcane recovery'] // "choose" here is about using the feature, not a pick
   for (const f of features) {
     const lower = f.name.toLowerCase()
-    if (choiceWords.some((w) => lower.includes(w)) || /\bchoose\b/i.test(f.text.slice(0, 400))) {
+    if (!noChoice.includes(lower) && (choiceWords.some((w) => lower.includes(w)) || /\bchoose\b/i.test(f.text.slice(0, 400)))) {
       requirements.push({ kind: 'note', id: rid(`choice.${f.id}`), prompt: `${f.name}: write down what you chose (see the description above)` })
     }
   }

@@ -13,11 +13,12 @@ import { parseEquipment } from '../../../shared/rules/creator/equipment'
 import type { Ability, CharacterFile } from '../../../shared/schema/character'
 import { NumberInput } from '../common/Inputs'
 import { PickList } from '../common/PickList'
+import { PLAYER_EDITION } from '../edition'
 import { useRulesData } from '../rulesData'
 
 const STEPS = ['Class and level', 'Background', 'Species', 'Ability scores', 'Class choices', 'Spells', 'Equipment', 'Review']
 const [CLASS, BACKGROUND, SPECIES, SCORES, CHOICES, SPELLS, EQUIPMENT, REVIEW] = STEPS.map((_, i) => i)
-const IMPORT_COMMAND = 'python tools\\book_import\\import_books.py --book phb24'
+const IMPORT_COMMAND = '.venv\\Scripts\\python tools\\book_import\\import_books.py --book phb24'
 
 function useCreatorData(): { data: CreatorData | null; error: string } {
   const rules = useRulesData()
@@ -161,12 +162,17 @@ export function CreatorWizard({ onCancel, onDone }: { onCancel: () => void; onDo
 
         {error && <p className="error">{error}</p>}
         {!data && !error && <p className="muted">Loading the book data…</p>}
-        {missingData && (
+        {missingData && (PLAYER_EDITION ? (
           <p className="error">
-            The Player's Handbook classes, species or backgrounds are not in the book data. Import them on the DM's computer
-            with <code>{IMPORT_COMMAND}</code>, or close this and use a blank sheet.
+            The Player's Handbook classes, species or backgrounds are missing from this app's book data. Ask your DM for an
+            updated copy of the app, or close this and use a blank sheet.
           </p>
-        )}
+        ) : (
+          <p className="error">
+            The Player's Handbook classes, species or backgrounds are not in the book data. Import them in the app's source
+            folder with <code>{IMPORT_COMMAND}</code> and build again, or close this and use a blank sheet.
+          </p>
+        ))}
 
         {data && !missingData && (
           <section>

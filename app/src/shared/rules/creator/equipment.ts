@@ -35,7 +35,7 @@ function readEntry(printed: string, items: ItemInfo[]): Entry {
   if (counted) {
     const [count, name] = /^\d/.test(counted[1]) ? [counted[1], counted[2]] : [counted[2], counted[1]]
     const item = findItem(name, items)
-    return item ? { name: item.name, quantity: Number(count), item } : { name: text, quantity: 1, item: null }
+    return item ? { name: item.name, quantity: Number(count), item } : { name, quantity: Number(count), item: null }
   }
   const exact = findItem(text, items)
   if (exact) return { name: exact.name, quantity: 1, item: exact }
