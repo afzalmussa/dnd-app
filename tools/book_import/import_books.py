@@ -22,7 +22,8 @@ from parsers.equipment import parse_armor, parse_weapons
 from parsers.monsters import parse_monsters, validate_monsters
 from parsers.magic_items import parse_magic_items
 from parsers.legacy import parse_legacy_feats, parse_subclasses_2014, parse_subclasses_by_markers
-from parsers.origins import parse_feats, parse_species
+from parsers.origins import load_lines, parse_feats, parse_species
+from parsers.infusions import parse_infusions
 from parsers.spells import parse_spells
 from parsers.subclasses import parse_subclasses
 from report import monster_section, background_section, feat_section, item_section, species_section, subclass_section, write_report
@@ -213,6 +214,18 @@ def main():
         (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
         (ROOT / "data-pack" / args.book / "subclasses.json").write_text(json.dumps(subs, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"Subclasses: {len(subs)} parsed, {sum(1 for x in subs if x['source']['flags'] or sub_problems[x['id']] or any(f['source']['flags'] for f in x['features']))} with flags")
+    if kind == "" and "infusions" in sections:
+        inf = sections["infusions"]
+        lines, _, _ = load_lines(ROOT / "ocr-cache", args.book, inf["first"], inf["last"], fixes)
+        for read, printed in inf.get("text_repairs", {}).items():
+            lines = [l.replace(read, printed) for l in lines]
+        infusions = parse_infusions(lines)
+        for e in infusions:
+            e["id"] += f".{args.book}"
+        clean_entries(infusions, fixes)
+        (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
+        (ROOT / "data-pack" / args.book / "infusions.json").write_text(json.dumps(infusions, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"Infusions: {len(infusions)} parsed")
     if kind in ("", "feats") and "legacy_feats" in sections:
         lf, lf_fixes = parse_legacy_feats(ROOT / "ocr-cache", args.book, book["ruleset"], sections["legacy_feats"]["first"], sections["legacy_feats"]["last"], sections["legacy_feats"].get("start_marker"))
         clean_entries(lf, fixes)

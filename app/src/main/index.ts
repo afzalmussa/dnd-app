@@ -18,7 +18,7 @@ import {
   saveCharacter,
   writeCharacterFile
 } from './characterFiles'
-import { getClassData, listFeats, listItems, listSpells, mergedContent } from './dataPack'
+import { getClassData, listFeats, listInfusions, listItems, listSpells, mergedContent } from './dataPack'
 import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
 import { getCampaign, listParty, setCampaign } from './party'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
@@ -164,6 +164,7 @@ function registerHandlers(): void {
   ipcMain.handle('saveContent', (_e, kind: ContentKind, entry: { id: string }) => saveUserEntry(kind, entry))
   ipcMain.handle('deleteContent', (_e, kind: ContentKind, id: string) => deleteUserEntry(kind, id))
   ipcMain.handle('listFeats', () => listFeats())
+  ipcMain.handle('listInfusions', () => listInfusions())
   ipcMain.handle('getClassData', () => getClassData())
   ipcMain.handle('listSpells', () => listSpells())
   ipcMain.handle('getSaveFolder', () => getSaveFolder())

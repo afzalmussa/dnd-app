@@ -4,6 +4,7 @@ import { newId } from '../../../shared/character'
 import { useEffect, useState } from 'react'
 import type { ItemInfo } from '../../../shared/api'
 import { canAttune, MAX_ATTUNED } from '../../../shared/rules/charges'
+import { removeItem } from '../../../shared/rules/infusions'
 import { attunedCount, capacity, isOverCapacity, totalWeight } from '../../../shared/rules/inventory'
 import type { Coins, InventoryItem } from '../../../shared/schema/character'
 import { NumberInput, Section, TextInput, UsesTracker } from '../common/Inputs'
@@ -98,9 +99,10 @@ export function InventoryTab() {
                 <td><input type="checkbox" checked={item.attuned} onChange={(e) => attune(i, e.target.checked)} /></td>
                 <td>
                   <TextInput value={item.notes} onChange={(v) => update((c) => { c.inventory[i].notes = v })} />
+                  {character.infusions?.filter((x) => x.itemRowId === item.id).map((x) => <span className="chip" key={x.id}>Infused: {x.name}</span>)}
                   <Charges item={item} index={i} />
                 </td>
-                <td><button className="small danger" title="Remove item" onClick={() => update((c) => { c.inventory.splice(i, 1) })}>×</button></td>
+                <td><button className="small danger" title="Remove item" onClick={() => update((c) => { removeItem(c, item.id) })}>×</button></td>
               </tr>
             ))}
           </tbody>

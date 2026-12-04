@@ -47,6 +47,16 @@ export interface SpellInfo {
   ruleset: string
 }
 
+// An Artificer infusion from the imported data pack.
+export interface InfusionInfo {
+  id: string
+  name: string
+  minLevel: number // artificer level; 0 when the book names none
+  item: string // what can be infused; empty for Replicate Magic Item
+  attunement: boolean
+  text: string
+}
+
 // A feat from the imported data pack.
 export interface FeatInfo {
   id: string
@@ -195,6 +205,7 @@ export interface AppApi {
   // Removes your version; a book entry comes back, homebrew is deleted.
   deleteContent(kind: ContentKind, id: string): Promise<void>
   listFeats(): Promise<FeatInfo[]>
+  listInfusions(): Promise<InfusionInfo[]>
   getClassData(): Promise<{ classes: unknown[]; subclasses: unknown[]; multiclass: unknown }>
   listSpells(): Promise<SpellInfo[]>
   listItems(): Promise<ItemInfo[]>

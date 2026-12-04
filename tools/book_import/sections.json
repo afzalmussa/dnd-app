@@ -374,6 +374,26 @@
       "table": 11,
       "first": 12,
       "last": 21
+    },
+    "infusions": {
+      "first": 21,
+      "last": 24,
+      "text_repairs": {
+        "+l bonus": "+1 bonus",
+        "ha·s": "has",
+        "vanisheμ.": "vanishes,",
+        "winter/ands": "winterlands",
+        "ofjumping": "of jumping",
+        "+ 1 bonus": "+1 bonus",
+        "elven kind": "elvenkind",
+        "limbs-hands": "limbs—hands",
+        "If the creature would be knocked": "• If the creature would be knocked",
+        "(-3) .": "(-3)",
+        "(+O)": "(+0)",
+        "+O plus": "+0 plus",
+        "1 d4 + PB": "1d4 + PB",
+        "Challenge - ": "Challenge — "
+      }
     }
   },
   "bgg": {

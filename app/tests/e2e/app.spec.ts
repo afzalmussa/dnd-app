@@ -337,3 +337,29 @@ test('item charges are regained by a typed amount after a long rest, and only 3 
   await app.close()
 })
 
+
+test('an Artificer learns an infusion, infuses an item, and removing the item frees it', async () => {
+  const item = (id: string) => ({ id, itemId: null, name: id, quantity: 1, weight: 0, equipped: false, attuned: false, notes: '' })
+  const artificer = {
+    schemaVersion: 1, id: 'e2einfus', name: 'Test Artificer',
+    manualValues: { classes: [{ name: 'Artificer', subclass: '', level: 2, hitDie: 8 }], maxHp: 15, proficiencyBonus: 2, armorClass: 14, speed: 30, initiativeBonus: 0 },
+    inventory: [item('Test hammer')],
+    state: { hpCurrent: 15 }
+  }
+  const { app, page } = await launch('player', (r) => writeFileSync(join(r, 'characters', 'test-artificer-e2einf.json'), JSON.stringify(artificer)), 'Test Artificer')
+  await page.getByRole('tab', { name: /Features/ }).click()
+  await expect(page.getByText('Infusions (known 0 / 4 · infused items 0 / 2)')).toBeVisible()
+  await page.getByRole('button', { name: 'Edit sheet' }).click()
+  const learn = page.getByLabel('Learn an infusion')
+  await expect(learn.locator('option', { hasText: 'Boots of the Winding Path' })).toHaveCount(0) // 6th level
+  await learn.selectOption({ label: 'Enhanced Weapon' })
+  await page.getByLabel('Infused item').selectOption({ label: 'Test hammer' })
+  await expect(page.getByText('Infusions (known 1 / 4 · infused items 1 / 2)')).toBeVisible()
+  await page.screenshot({ path: 'test-results/infusions.png', fullPage: true })
+  await page.getByRole('tab', { name: 'Inventory' }).click()
+  await expect(page.getByText('Infused: Enhanced Weapon')).toBeVisible()
+  await page.getByTitle('Remove item').click()
+  await page.getByRole('tab', { name: /Features/ }).click()
+  await expect(page.getByText('Infusions (known 1 / 4 · infused items 0 / 2)')).toBeVisible()
+  await app.close()
+})

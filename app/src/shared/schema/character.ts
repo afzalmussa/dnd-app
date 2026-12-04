@@ -47,6 +47,8 @@ export interface CharacterFile {
   spellcasting: Spellcasting
   spells: SpellEntry[]
   inventory: InventoryItem[]
+  // Artificer infusions known; itemRowId is the inventory row infused, if any. Missing on older files.
+  infusions?: { id: string; infusionId: string; name: string; itemRowId: string | null }[]
   coins: Coins
 
   defenses: { resistances: string[]; immunities: string[]; vulnerabilities: string[] }

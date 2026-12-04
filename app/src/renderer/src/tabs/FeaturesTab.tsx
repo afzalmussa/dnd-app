@@ -3,13 +3,17 @@
 // The full custom feature editor (modifiers, timed effects, triggers) is Milestone 4.
 
 import { useEffect, useState } from 'react'
+import type { InfusionInfo } from '../../../shared/api'
 import { newId } from '../../../shared/character'
 import type { CustomEffect } from '../../../shared/schema/character'
 import type { Activation } from '../../../shared/schema/effects'
 import { advanceTime, formatGameTime, gameMinutes, isActive, MODIFIER_TARGETS, nextRound, toggleNames } from '../../../shared/rules/effects'
 import { SKILLS } from '../../../shared/coreRules'
+import { infusedCount, infusionLimits, learnableInfusions, setInfused } from '../../../shared/rules/infusions'
+import { characterClasses } from '../../../shared/rules/spellPrep'
 import type { Modifier } from '../../../shared/schema/effects'
 import { NumberInput, Section, TextInput } from '../common/Inputs'
+import { useRulesData } from '../rulesData'
 import { useSheet } from '../SheetContext'
 
 const ACTIVATION_TEXT: Record<Activation, string> = {
@@ -50,6 +54,7 @@ export function FeaturesTab() {
   return (
     <div className="tab-body">
       <PlayControls />
+      {character.manualValues.classes.some((c) => c.level > 0 && c.name.toLowerCase() === 'artificer') && <Infusions />}
       <Section
         title="Features and Traits"
         actions={editing && <button className="small" onClick={() => update((c) => { c.customEffects.push(blankFeature()) })}>Add feature</button>}
@@ -228,6 +233,77 @@ function durationText(effect: CustomEffect): string {
   if (d.type === 'untilRest') return `until a ${d.rest} rest`
   if (d.type === 'untilTime') return `ends ${formatGameTime(d.at)}`
   return ''
+}
+
+// An Artificer's known infusions and the items they are in. Learning and forgetting need Edit sheet; infusing is play.
+function Infusions() {
+  const { character, update, editing } = useSheet()
+  const { data } = useRulesData()
+  const [all, setAll] = useState<InfusionInfo[] | null>(null)
+  const [refused, setRefused] = useState('')
+  useEffect(() => setRefused(''), [character.id])
+  useEffect(() => {
+    window.api.listInfusions().then(setAll).catch(() => setAll([]))
+  }, [])
+  const artificer = data?.classes.find((c) => c.name === 'Artificer')
+  const level = artificer ? characterClasses(character, [artificer])[0]?.entry.level ?? 0 : 0
+  const limits = infusionLimits(character, artificer)
+  const known = character.infusions ?? []
+  const infused = infusedCount(character)
+
+  function infuse(id: string, itemRowId: string | null) {
+    const draft = structuredClone(character)
+    const ok = setInfused(draft, id, itemRowId, limits.infused)
+    setRefused(ok ? '' : `Only ${limits.infused} items can be infused, one infusion each.`)
+    if (ok) update((c) => { setInfused(c, id, itemRowId, limits.infused) })
+  }
+
+  function learn(info: InfusionInfo) {
+    update((c) => { (c.infusions ??= []).push({ id: newId(), infusionId: info.id, name: info.name, itemRowId: null }) })
+  }
+
+  const options = learnableInfusions(character, all ?? [], level, limits.known)
+  return (
+    <Section
+      title={`Infusions (known ${known.length} / ${limits.known} · infused items ${infused} / ${limits.infused})`}
+      actions={editing && options.length > 0 && (
+        <select aria-label="Learn an infusion" value="" onChange={(ev) => { const info = options.find((o) => o.id === ev.target.value); if (info) learn(info) }}>
+          <option value="">Learn an infusion…</option>
+          {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+      )}
+    >
+      {all?.length === 0 && <p className="muted">No infusions in the book data.</p>}
+      {known.length === 0 && !!all?.length && <p className="muted">No infusions known yet. Use Edit sheet, then Learn an infusion.</p>}
+      {known.map((entry, i) => {
+        const info = all?.find((x) => x.id === entry.infusionId)
+        const row = character.inventory.find((x) => x.id === entry.itemRowId)
+        return (
+          <div className="feature" key={entry.id}>
+            <div className="feature-head">
+              {editing ? <TextInput value={entry.name} onChange={(v) => update((c) => { c.infusions![i].name = v })} /> : <strong>{entry.name}</strong>}
+              <span className="muted small">{[info?.item, info?.attunement && 'requires attunement'].filter(Boolean).join(' · ')}</span>
+            </div>
+            <div className="feature-meta">
+              <label className="small">
+                Infused item{' '}
+                <select value={row?.id ?? ''} onChange={(ev) => infuse(entry.id, ev.target.value || null)}>
+                  <option value="">None</option>
+                  {character.inventory.map((x) => (
+                    <option key={x.id} value={x.id} disabled={known.some((k) => k.id !== entry.id && k.itemRowId === x.id)}>{x.name || 'Unnamed item'}</option>
+                  ))}
+                </select>
+              </label>
+              {editing && <button className="small danger" onClick={() => update((c) => { c.infusions!.splice(i, 1) })}>Forget</button>}
+            </div>
+            {info && <details><summary className="small">Description</summary><p className="description">{info.text}</p></details>}
+          </div>
+        )
+      })}
+      {refused && <div className="warning" role="alert">{refused}</div>}
+      {artificer && (known.length > limits.known || infused > limits.infused) && <div className="warning">More infusions than this artificer level allows.</div>}
+    </Section>
+  )
 }
 
 // Switches for conditions named in modifiers (e.g. "raging"), the in-game clock and the round counter.

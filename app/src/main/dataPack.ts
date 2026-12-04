@@ -5,11 +5,12 @@
 import { app } from 'electron'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { FeatInfo, ItemInfo, SpellInfo } from '../shared/api'
+import type { FeatInfo, InfusionInfo, ItemInfo, SpellInfo } from '../shared/api'
 import { parsePounds } from '../shared/rules/carrying'
 import { chargesInText } from '../shared/rules/charges'
 import { mergeEntries } from '../shared/rules/contentMerge'
 import { PLAYER_EDITION } from './edition'
+import { readPackList } from './packList'
 import { loadUserEntries, PACK_FILE, type ContentKind } from './userContent'
 
 export function dataPackFolder(): string | null {
@@ -65,6 +66,10 @@ export function listFeats(): FeatInfo[] {
     id: f.id, name: f.name, category: f.category, prerequisite: f.prerequisite?.printed ?? null,
     text: f.text ?? '', supersededBy: f.supersededBy ?? null, book: f.source.book, ruleset: f.source.ruleset
   }))
+}
+
+export function listInfusions(): InfusionInfo[] {
+  return readPackList(dataPackFolder(), 'tce/infusions.json') as InfusionInfo[]
 }
 
 // Classes and subclasses with the fields the level-up wizard uses.
