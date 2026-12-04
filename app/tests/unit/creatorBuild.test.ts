@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { BackgroundInfo, FeatInfo, ItemInfo, SpeciesInfo, SpellInfo } from '../../src/shared/api'
 import { normalizeCharacter } from '../../src/shared/character'
 import {
-  createCharacter, creationProblems, creatorRequirements, emptyChoices, pruneChoices, setPicks, type CreatorChoices, type CreatorData
+  createCharacter, creationProblems, creatorRequirements, emptyChoices, pruneChoices, setEquipment, setPicks, type CreatorChoices, type CreatorData
 } from '../../src/shared/rules/creator/build'
 import type { ClassData } from '../../src/shared/rules/levelUp'
 import { toBackgroundInfo, toSpeciesInfo } from '../../src/shared/rules/originData'
@@ -78,8 +78,9 @@ function complete(change: Partial<CreatorChoices> = {}, data = DATA): CreatorCho
   let c: CreatorChoices = {
     ...emptyChoices(), name: 'Testa', classId: soldier.id, backgroundId: 'background.guard', speciesId: drake.id,
     increases: { con: 2, str: 1 }, method: 'standard', scores: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 },
-    equipment: { class: 'A', background: 'A' }, ...change
+    ...change
   }
+  c = setEquipment(setEquipment(c, 'class', 'A'), 'background', 'A')
   for (let pass = 0; pass < 2; pass++) {
     const bg = data.backgrounds.find((b) => b.id === c.backgroundId)
     for (const r of creatorRequirements(c, data)) {
@@ -270,6 +271,16 @@ describe('pruneChoices', () => {
     expect(after.speciesSkills).toEqual([])
   })
 
+  it('drops equipment picked for another class or background, so its gear is never applied', () => {
+    const before = complete({ classId: mage.id })
+    const stale = { ...before, classId: soldier.id, backgroundId: old.id } // both texts have an option A
+    const after = pruneChoices(stale, DATA)
+    expect(after.equipment).toEqual({ class: '', background: '', classId: '', backgroundId: '' })
+    expect(after.picks['class.equipmentTool']).toBeUndefined()
+    expect(creationProblems(stale, DATA)).toEqual(expect.arrayContaining(['Choose your class equipment.', 'Choose your background equipment.']))
+    expect(creatorRequirements({ ...before, classId: soldier.id }, DATA).map((r) => r.id)).not.toContain('class.equipmentTool')
+  })
+
   it('drops expertise in a skill that is no longer chosen', () => {
     const before = complete({ classId: sneak.id })
     expect(before.picks['class.sneak.1.expertise']).toEqual(['acrobatics', 'animal-handling'])
@@ -308,6 +319,7 @@ describe.skipIf(!existsSync(pack))('creating every class from the real data pack
         expect(c.proficiencies.savingThrows, cls.name).toHaveLength(2)
         expect(Object.keys(c.proficiencies.skills).length, cls.name).toBe(cls.skillChoices!.count + 2)
         expect(c.manualValues.maxHp, cls.name).toBeGreaterThan(0)
+        if (['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard'].includes(cls.name)) expect(c.spellcasting.slotsMax[0], cls.name).toBe(2)
       }
     })
   })

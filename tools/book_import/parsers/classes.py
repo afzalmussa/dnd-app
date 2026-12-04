@@ -241,6 +241,8 @@ def parse_class(doc, cache_dir, book, ruleset, name, first_page, last_page, tabl
                     r["cells"][best] = r["cells"].pop(col["name"])
             col["name"] = best
     slot_cols = sorted((c["name"] for c in table["columns"] if c["name"].isdigit()), key=int)
+    if len(slot_cols) > 5:  # a full caster: the scan holds no digit at all for some high columns, so add them empty
+        slot_cols = list("123456789")
     other_cols = [c["name"] for c in table["columns"] if not c["name"].isdigit()]
     progression = []
     for r in table["rows"]:
@@ -305,8 +307,7 @@ def parse_class(doc, cache_dir, book, ruleset, name, first_page, last_page, tabl
                            if any(f.lower().endswith("subclass") for f in r["featuresPrinted"])), None)
     spellcasting = None
     if slot_cols:
-        top = max((i + 1 for i in range(len(slot_cols))
-                   if any(r["spellSlots"] and r["spellSlots"][i] for r in progression)), default=0)
+        top = len(slot_cols)  # not the highest filled cell: those may all be missing from the scan
         caster = "full" if top == 9 else "half" if top == 5 else "third" if top == 4 else None
         spellcasting = {"ability": None, "casterType": caster, "spellListId": f"spelllist.{slug(name)}.{book}"}
         sc = next((f for f in features if f["name"].lower().startswith("spellcasting")), None)

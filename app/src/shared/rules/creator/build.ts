@@ -38,7 +38,8 @@ export interface CreatorChoices {
   classTools: string[]
   picks: Record<string, string[]> // requirement id -> choice
   notes: Record<string, string>
-  equipment: { class: string; background: string } // option labels
+  // Option labels, with the class and background they were picked from: labels repeat between them. Set with setEquipment.
+  equipment: { class: string; background: string; classId: string; backgroundId: string }
 }
 
 // count 0 is a typed note, kept in choices.notes; every other requirement is read and written with picksFor / setPicks.
@@ -55,7 +56,7 @@ export function emptyChoices(): CreatorChoices {
     name: '', player: '', classId: '', targetLevel: 1, backgroundId: '', increases: {}, backgroundTool: '',
     speciesId: '', size: '', speciesPicks: {}, languages: [], method: 'standard',
     scores: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 }, rolls: [],
-    skills: [], speciesSkills: [], classTools: [], picks: {}, notes: {}, equipment: { class: '', background: '' }
+    skills: [], speciesSkills: [], classTools: [], picks: {}, notes: {}, equipment: { class: '', background: '', classId: '', backgroundId: '' }
   }
 }
 
@@ -78,6 +79,10 @@ export function setPicks(choices: CreatorChoices, id: string, values: string[]):
   const key = speciesKey(id)
   if (key !== null) return { ...choices, speciesPicks: { ...choices.speciesPicks, [key]: values[0] ?? '' } }
   return { ...choices, picks: { ...choices.picks, [id]: values } }
+}
+
+export function setEquipment(choices: CreatorChoices, side: 'class' | 'background', label: string): CreatorChoices {
+  return { ...choices, equipment: { ...choices.equipment, [side]: label, [`${side}Id`]: choices[`${side}Id`] } }
 }
 
 // The first ten languages in coreRules.json are the PHB's Standard Languages.
@@ -133,7 +138,8 @@ function selected(choices: CreatorChoices, data: CreatorData) {
 function equipmentOption(choices: CreatorChoices, data: CreatorData, side: 'class' | 'background') {
   const s = selected(choices, data)
   const options = parseEquipment((side === 'class' ? s.cls?.startingEquipment : s.background?.equipment) ?? '', data.items)
-  return { options, chosen: options.find((o) => o.label === choices.equipment[side]) }
+  const current = choices.equipment[`${side}Id`] === choices[`${side}Id`]
+  return { options, chosen: current ? options.find((o) => o.label === choices.equipment[side]) : undefined }
 }
 
 function grantSpell(c: CharacterFile, name: string, source: string, data: CreatorData, notes: string[]): void {
@@ -249,8 +255,7 @@ export function creatorRequirements(choices: CreatorChoices, data: CreatorData):
   return out
 }
 
-// Drops whatever no longer applies after an earlier choice changed. Equipment labels repeat between
-// classes and backgrounds, so the screen that changes one of those clears its label itself.
+// Drops whatever no longer applies after an earlier choice changed.
 export function pruneChoices(choices: CreatorChoices, data: CreatorData): CreatorChoices {
   let p = structuredClone(choices)
   const found = selected(p, data)
@@ -272,7 +277,7 @@ export function pruneChoices(choices: CreatorChoices, data: CreatorData): Creato
     for (const id of Object.keys(p.picks)) if (!reqs.has(id)) delete p.picks[id]
     p.notes = Object.fromEntries(Object.entries(p.notes).filter(([id]) => reqs.get(id)?.count === 0))
   }
-  for (const side of ['class', 'background'] as const) if (!equipmentOption(p, data, side).chosen) p.equipment[side] = ''
+  for (const side of ['class', 'background'] as const) if (!equipmentOption(p, data, side).chosen) p = { ...p, equipment: { ...p.equipment, [side]: '', [`${side}Id`]: '' } }
   return p
 }
 
