@@ -10,8 +10,8 @@ import { formatBonus } from '../../../shared/rules/abilities'
 import { castSpell, ORDINALS, slotOptions, slotsLeft } from '../../../shared/rules/casting'
 import { detailsFromSpell, spellKey } from '../../../shared/rules/spellData'
 import { spellAttackBonus, spellSaveDC } from '../../../shared/rules/spellcasting'
-import { characterClasses, maxSpellLevel, preparedCounts } from '../../../shared/rules/spellPrep'
-import type { Ability, CharacterFile, PlayState, SpellDetails, SpellEntry } from '../../../shared/schema/character'
+import { characterClasses, findSubclass, maxSpellLevel, needsLand, preparedCounts, setLand } from '../../../shared/rules/spellPrep'
+import type { Ability, CharacterFile, Land, PlayState, SpellDetails, SpellEntry } from '../../../shared/schema/character'
 import { NumberInput, Section, TextInput, UsesTracker } from '../common/Inputs'
 import { useRulesData } from '../rulesData'
 import { useSheet } from '../SheetContext'
@@ -73,6 +73,10 @@ export function SpellsTab() {
   const { data } = useRulesData()
   const known = useMemo(() => data?.spells ?? [], [data])
   const counts = preparedCounts(character, data?.classes ?? [])
+  const landDruids = characterClasses(character, data?.classes ?? []).flatMap(({ entry, cls }) => {
+    const sub = findSubclass(data!.subclasses, cls.id, entry.subclass)
+    return sub && needsLand(sub) ? [{ entry, sub, index: character.manualValues.classes.indexOf(entry) }] : []
+  })
   const [open, setOpen] = useState<string | null>(null)
   const [quickAdd, setQuickAdd] = useState('')
   const [choosing, setChoosing] = useState<string | null>(null) // spell whose Cast chooser is open
@@ -150,6 +154,18 @@ export function SpellsTab() {
             <span className="small-label">Spell attack</span>
             <span className="stat-value">{attack === null ? '–' : formatBonus(attack)}</span>
           </div>
+          {landDruids.map(({ entry, sub, index }) => (
+            <label key={index}>
+              Land (choose after a Long Rest)
+              <select value={entry.land ?? ''} onChange={(e) => update((c) => { setLand(c, index, e.target.value as Land, sub, known) })}>
+                <option value="" disabled>Choose…</option>
+                <option value="arid">Arid</option>
+                <option value="polar">Polar</option>
+                <option value="temperate">Temperate</option>
+                <option value="tropical">Tropical</option>
+              </select>
+            </label>
+          ))}
         </div>
       </Section>
 

@@ -47,7 +47,7 @@ export function checkSheet(character: CharacterFile, data: RulesData): { fixes: 
     }
     for (const f of sub.features.filter((x) => x.level !== null && x.level <= entry.level)) offer(f.name, f.text, () => subclassFeatureEffect(sub, f))
 
-    const list = alwaysPreparedSpells(sub, data.spells)
+    const list = alwaysPreparedSpells(sub, data.spells, entry.land)
     if (list.unmatched.length) warnings.push(`${sub.name}: not found in the spell data: ${list.unmatched.join(', ')}.`)
     if (list.spells.length) listsRead = true
     for (const { level, spell } of list.spells.filter((x) => x.level <= entry.level)) {

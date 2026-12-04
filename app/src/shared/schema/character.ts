@@ -9,6 +9,7 @@ import type { Activation, Duration, Modifier, RestType, Trigger } from './effect
 
 export type Ability = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'
 export type ProficiencyLevel = 'none' | 'proficient' | 'expertise'
+export type Land = 'arid' | 'polar' | 'temperate' | 'tropical'
 
 export const CURRENT_SCHEMA_VERSION = 1
 
@@ -80,6 +81,7 @@ export interface ManualClass {
   subclass: string
   level: number
   hitDie: number // 6, 8, 10 or 12
+  land?: Land // Circle of the Land druids: the land chosen at the last Long Rest
 }
 
 // One record per level taken, in order. Filled by the level-up wizard (Milestone 3).
@@ -158,6 +160,7 @@ export interface SpellEntry {
   level: number // 0 = cantrip
   prepared: boolean
   alwaysPrepared?: boolean // granted by a subclass, species or feat; not counted against the limit
+  markedBy?: string // the subclass that made it always prepared, so a change of land can take that back
   notes: string
 }
 

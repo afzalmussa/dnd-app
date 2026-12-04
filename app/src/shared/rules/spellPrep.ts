@@ -3,8 +3,9 @@
 
 import type { SpellInfo } from '../api'
 import { newId } from '../character'
-import type { CharacterFile, SpellEntry } from '../schema/character'
+import type { CharacterFile, Land, SpellEntry } from '../schema/character'
 import { mod } from './abilities'
+import { endConcentration } from './casting'
 import type { ClassData, SubclassData } from './levelUp'
 import { detailsFromSpell, spellKey } from './spellData'
 
@@ -28,10 +29,22 @@ export interface AlwaysPrepared {
   unmatched: string[] // names in the table that are not in the spell data
 }
 
+const TABLE_HEADER = /(?:Cleric|Druid|Paladin|Ranger|Sorcerer|Warlock)\s+level\s+(?:Prepared\s+Spells|Circle\s+Spells|Spells?)\s+/gi
+const LANDS: Land[] = ['arid', 'polar', 'temperate', 'tropical']
+
+// Spaces are ignored because the scan splits the heading ("TEM PE RATE LAND").
+function followsLandName(text: string, index: number, land: Land): boolean {
+  return text.slice(0, index).replace(/\s+/g, '').toLowerCase().endsWith(`${land}land`)
+}
+
+export function needsLand(sub: SubclassData): boolean {
+  return sub.features.some((f) => [...f.text.matchAll(TABLE_HEADER)].some((h) => LANDS.some((land) => followsLandName(f.text, h.index, land))))
+}
+
 // Legacy subclasses carry a structured list. 2024 ones only print a table inside the "... Spells"
 // feature: "CLERIC LEVEL Prepared Spells 3 Burning Hands, Faerie Fire 5 Daylight, Fireball".
-// shortcut: subclasses with several tables (Circle of the Land) give nothing; add a choice when someone plays one.
-export function alwaysPreparedSpells(sub: SubclassData, spells: SpellInfo[]): AlwaysPrepared {
+// Circle of the Land prints one such table per land, so it gives nothing until a land is chosen.
+export function alwaysPreparedSpells(sub: SubclassData, spells: SpellInfo[], land?: Land): AlwaysPrepared {
   const byKey = spellsByKey(spells)
   const result: AlwaysPrepared = { spells: [], unmatched: [] }
   const add = (level: number, name: string) => {
@@ -48,9 +61,10 @@ export function alwaysPreparedSpells(sub: SubclassData, spells: SpellInfo[]): Al
 
   for (const f of sub.features) {
     if (!/always|have the listed spells|spells.*prepared/i.test(f.text)) continue
-    const headers = [...f.text.matchAll(/(?:Cleric|Druid|Paladin|Ranger|Sorcerer|Warlock)\s+level\s+(?:Prepared\s+Spells|Circle\s+Spells|Spells?)\s+/gi)]
-    if (headers.length !== 1) continue
-    const words = f.text.slice(headers[0].index + headers[0][0].length).split(/\s+/)
+    const headers = [...f.text.matchAll(TABLE_HEADER)]
+    const header = headers.length === 1 ? headers[0] : land && headers.find((h) => followsLandName(f.text, h.index, land))
+    if (!header) continue
+    const words = f.text.slice(header.index + header[0].length).split(/\s+/)
     let i = 0
     let level = 0
     while (i < words.length && /^\d{1,2}$/.test(words[i]) && Number(words[i]) > level) {
@@ -85,18 +99,40 @@ export function alwaysPreparedSpells(sub: SubclassData, spells: SpellInfo[]): Al
   return result
 }
 
+const addedNote = (source: string) => `Always prepared (${source})`
+
 // Marks a spell as always prepared, adding it if the character does not have it. False if nothing changed.
 export function markAlwaysPrepared(c: CharacterFile, spell: SpellInfo, source: string): boolean {
   const entry = c.spells.find((s) => spellKey(s.name) === spellKey(spell.name))
   if (entry) {
     if (entry.alwaysPrepared && entry.prepared) return false
+    if (!entry.alwaysPrepared) entry.markedBy = source
     entry.alwaysPrepared = true
     entry.prepared = true
     return true
   }
-  const added: SpellEntry = { id: newId(), spellId: spell.id, name: spell.name, level: spell.level ?? 1, prepared: true, alwaysPrepared: true, notes: `Always prepared (${source})`, details: detailsFromSpell(spell) }
+  const added: SpellEntry = { id: newId(), spellId: spell.id, name: spell.name, level: spell.level ?? 1, prepared: true, alwaysPrepared: true, notes: addedNote(source), markedBy: source, details: detailsFromSpell(spell) }
   c.spells.push(added)
   return true
+}
+
+// Changes a druid's land. Spells the old land added are removed; ones the player already had, or wrote
+// notes on, stay as ordinary spells. Spells the player marked always prepared are not touched.
+export function setLand(c: CharacterFile, classIndex: number, land: Land, sub: SubclassData, spells: SpellInfo[]): void {
+  const entry = c.manualValues.classes[classIndex]
+  entry.land = land
+  const granted = alwaysPreparedSpells(sub, spells, land).spells.filter((x) => x.level <= entry.level)
+  const keep = new Set(granted.map((x) => spellKey(x.spell.name)))
+  c.spells = c.spells.filter((s) => {
+    if (s.markedBy !== sub.name || !s.alwaysPrepared || keep.has(spellKey(s.name))) return true
+    if (s.notes === addedNote(sub.name)) return false
+    s.alwaysPrepared = false
+    delete s.markedBy
+    return true
+  })
+  const focus = c.state.concentration
+  if (focus && !c.spells.some((s) => s.id === focus.spellEntryId)) endConcentration(c)
+  for (const x of granted) markAlwaysPrepared(c, x.spell, sub.name)
 }
 
 export function characterClasses(c: CharacterFile, classes: ClassData[]) {

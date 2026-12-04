@@ -180,7 +180,7 @@ export function planLevelUp(character: CharacterFile, cls: ClassData, data: Rule
   const known = new Set(character.spells.map((s) => s.name.toLowerCase()))
   const subclass = (existing?.subclass && findSubclass(data.subclasses, cls.id, existing.subclass)) || null
   // Spells the subclass hands out at this level are not offered as picks.
-  if (subclass) for (const x of alwaysPreparedSpells(subclass, data.spells).spells) if (x.level <= newClassLevel) known.add(x.spell.name.toLowerCase())
+  if (subclass) for (const x of alwaysPreparedSpells(subclass, data.spells, existing?.land).spells) if (x.level <= newClassLevel) known.add(x.spell.name.toLowerCase())
   if (cantripGain > 0) {
     requirements.push({
       kind: 'spells', id: rid('cantrips'), count: cantripGain, prompt: `Learn ${cantripGain} new ${cls.name} cantrip${cantripGain > 1 ? 's' : ''}`,
@@ -417,7 +417,7 @@ export function applyLevelUp(character: CharacterFile, plan: LevelUpPlan, choice
   }
 
   if (subclass) {
-    for (const x of alwaysPreparedSpells(subclass, plan.spells).spells) {
+    for (const x of alwaysPreparedSpells(subclass, plan.spells, entry.land).spells) {
       if (x.level <= plan.newClassLevel && markAlwaysPrepared(c, x.spell, subclass.name)) changes.push(`Always prepared: ${x.spell.name}`)
     }
   }
