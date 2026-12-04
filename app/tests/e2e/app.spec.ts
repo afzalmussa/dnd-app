@@ -749,3 +749,17 @@ test('closing a starting-level run part way leaves a saved character that can be
   await expect(sheetLevel(page)).toHaveText('1')
   await app.close()
 })
+
+test('a character the DM makes while on another screen is shown on the sheet', async () => {
+  const { app, page } = await launch('dm')
+  await expect(page.getByRole('button', { name: 'New session recap' })).toBeVisible() // the DM starts in the wiki
+  await page.getByRole('button', { name: 'Characters' }).click()
+  await createFighter(page, 'Test Warden', '2')
+  await expect(levelUp(page).getByRole('heading', { name: 'Level 2 of 2' })).toBeVisible()
+  await levelUp(page).getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Characters' }).click()
+  await page.getByRole('button', { name: 'Blank sheet' }).click()
+  await expect(page.locator('.top-bar')).toBeVisible()
+  await app.close()
+})

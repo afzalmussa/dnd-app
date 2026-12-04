@@ -126,6 +126,10 @@ export default function App() {
   function createNew(character = createBlankCharacter(), edit = true) {
     dirty.current = true // save straight away so it appears in the list
     setLevelTarget(undefined)
+    // A new character is shown on the sheet, whichever screen it was made from.
+    setShowWiki(false)
+    setShowEncounters(false)
+    setShowSound(false)
     setCharacter(character)
     setFileName(null)
     setShowPicker(false)
