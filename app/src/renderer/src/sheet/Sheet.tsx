@@ -14,7 +14,7 @@ import { SpellsTab } from '../tabs/SpellsTab'
 import { CampaignSync } from './CampaignSync'
 import { LeftColumn } from './LeftColumn'
 import { RightColumn } from './RightColumn'
-import { TopBar } from './TopBar'
+import { TopBar, type LevelRun } from './TopBar'
 
 const TABS = [
   { id: 'combat', title: 'Combat', component: CombatTab },
@@ -25,7 +25,7 @@ const TABS = [
   { id: 'notes', title: 'Notes', component: NotesTab }
 ]
 
-export function Sheet() {
+export function Sheet(run: LevelRun) {
   const [tab, setTab] = useState('combat')
   const Current = TABS.find((t) => t.id === tab)!.component
   const { character } = useSheet()
@@ -36,7 +36,7 @@ export function Sheet() {
   return (
     <div className="sheet">
       <CampaignSync />
-      <TopBar />
+      <TopBar {...run} />
       <div className="columns">
         <LeftColumn />
         <div className="column centre">

@@ -31,6 +31,7 @@ export default function App() {
   const [showPicker, setShowPicker] = useState(PLAYER_EDITION) // the DM's app never asks for a character at start-up
   const [editing, setEditing] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [levelTarget, setLevelTarget] = useState<number>() // a new character's starting level, while it is being levelled up to it
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [showEditor, setShowEditor] = useState(false)
   const [showParty, setShowParty] = useState(false)
@@ -114,6 +115,7 @@ export default function App() {
       return
     }
     dirty.current = false
+    setLevelTarget(undefined)
     setCharacter(result.character)
     setFileName(name)
     setSaveStatus('saved')
@@ -123,16 +125,17 @@ export default function App() {
 
   function createNew(character = createBlankCharacter(), edit = true) {
     dirty.current = true // save straight away so it appears in the list
+    setLevelTarget(undefined)
     setCharacter(character)
     setFileName(null)
     setShowPicker(false)
     setEditing(edit)
   }
 
-  // shortcut: opens the level 1 character; levelling up to targetLevel comes next (stage 2, task 9).
-  function created(character: CharacterFile, _targetLevel: number) {
+  function created(character: CharacterFile, targetLevel: number) {
     setCreating(false)
     createNew(character, false)
+    if (targetLevel > 1) setLevelTarget(targetLevel)
   }
 
   // Import and Export open Windows file dialogs through the main process.
@@ -218,7 +221,7 @@ export default function App() {
         <main className="main">
           {context ? (
             <SheetContext.Provider value={context}>
-              <Sheet />
+              <Sheet levelTarget={levelTarget} onLevelRunEnd={() => setLevelTarget(undefined)} />
             </SheetContext.Provider>
           ) : (
             !showPicker && <p className="muted">No character open.</p>

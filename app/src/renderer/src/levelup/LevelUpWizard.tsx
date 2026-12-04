@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import { ABILITIES } from '../../../shared/coreRules'
 import { mod } from '../../../shared/rules/abilities'
+import { totalLevel } from '../../../shared/rules/summary'
 import {
   applyLevelUp, missingChoices, openSpells, planLevelUp, spellPicks,
   type LevelUpChoices, type Requirement
@@ -19,16 +20,19 @@ import { useSheet } from '../SheetContext'
 
 const STEPS = ['Class', 'Hit points', 'What you gain', 'Your choices', 'Review']
 
-export function LevelUpWizard({ onClose }: { onClose: () => void }) {
+// target: keep levelling, one level after another, until the character is this level. Closing stops early.
+export function LevelUpWizard({ target, onClose }: { target?: number; onClose: () => void }) {
   const { character, update } = useSheet()
   const { data, error } = useRulesData()
   const [step, setStep] = useState(0)
-  const [classId, setClassId] = useState('')
+  const [pickedId, setClassId] = useState('')
   const [roll, setRoll] = useState<number | null>(null) // as typed, even while it is not a valid roll
   const [done, setDone] = useState<{ character: CharacterFile; changes: string[] } | null>(null)
   const [sent, setSent] = useState('')
   const [choices, setChoices] = useState<LevelUpChoices>({ hp: { method: 'average', value: 0 }, picks: {}, asi: {}, notes: {} })
 
+  // In a run, the class of the previous level is preselected: before any pick, that is the new character's own class.
+  const classId = pickedId || (target && data?.classes.find((c) => c.name.toLowerCase() === character.manualValues.classes[0]?.name.toLowerCase())?.id) || ''
   const cls = data?.classes.find((c) => c.id === classId) ?? null
   const planResult = useMemo(() => {
     if (!data || !cls) return null
@@ -54,6 +58,13 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
     setChoices({ hp: { method: 'average', value: 0 }, picks: {}, asi: {}, notes: {} })
   }
 
+  function nextLevel() {
+    pickClass(classId)
+    setStep(0)
+    setDone(null)
+    setSent('')
+  }
+
   function finish() {
     if (!plan || !cls || !data) return
     const result = applyLevelUp(character, plan, choices, cls)
@@ -75,14 +86,16 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
     return (
       <div className="modal-backdrop">
         <div className="modal levelup">
-          <header><h2>Level up done</h2></header>
+          <header><h2>{target ? `Level ${totalLevel(done.character)} of ${target} done` : 'Level up done'}</h2></header>
           <section>
             <ul>{done.changes.map((x, i) => <li key={i}>{x}</li>)}</ul>
             <p>{sent}</p>
           </section>
           <footer>
             <button onClick={() => void send(done.character)}>Send to DM</button>
-            <button className="primary" onClick={onClose}>Close</button>
+            {target && totalLevel(done.character) < target
+              ? <><button onClick={onClose}>Close</button><button className="primary" onClick={nextLevel}>Next level</button></>
+              : <button className="primary" onClick={onClose}>Close</button>}
           </footer>
         </div>
       </div>
@@ -152,7 +165,7 @@ export function LevelUpWizard({ onClose }: { onClose: () => void }) {
     <div className="modal-backdrop">
       <div className="modal levelup">
         <header>
-          <h2>Level up</h2>
+          <h2>{target ? `Level ${totalLevel(character) + 1} of ${target}` : 'Level up'}</h2>
           <ol className="steps">
             {STEPS.map((s, i) => <li key={s} className={i === step ? 'on' : i < step ? 'done' : ''}>{s}</li>)}
           </ol>

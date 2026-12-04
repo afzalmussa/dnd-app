@@ -20,7 +20,13 @@ import { RechargeDialog } from './RechargeDialog'
 import { resizeImage } from './portrait'
 import { SheetCheck } from './SheetCheck'
 
-export function TopBar() {
+// Set while a new character is being levelled up to its starting level.
+export interface LevelRun {
+  levelTarget?: number
+  onLevelRunEnd: () => void
+}
+
+export function TopBar({ levelTarget, onLevelRunEnd }: LevelRun) {
   const { character, update, editing } = useSheet()
   const { data } = useRulesData()
   const [amount, setAmount] = useState<number | null>(null)
@@ -177,7 +183,7 @@ export function TopBar() {
             )}
           </div>
         ))}
-        {levelingUp && <LevelUpWizard onClose={() => setLevelingUp(false)} />}
+        {(levelingUp || levelTarget) && <LevelUpWizard target={levelTarget} onClose={() => { setLevelingUp(false); onLevelRunEnd() }} />}
         {checking && <SheetCheck onClose={() => setChecking(false)} />}
         {recharging.length > 0 && <RechargeDialog ids={recharging} onClose={() => setRecharging([])} />}
         <div className="rest-buttons">
