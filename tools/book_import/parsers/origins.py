@@ -37,7 +37,8 @@ def load_lines(cache_dir, book, first, last, fixes):
             ocr_pages.add(p)
         for line in fix_text(c["text_columns"], p, fixes).split("\n"):
             line = line.strip()
-            if line and not FOOTER.search(line) and "CHAPTER" not in letters(line)[:14]:
+            # A page number never ends in a full stop; "20." is the wrapped end of "to a maximum of 20.".
+            if line and (not FOOTER.search(line) or re.fullmatch(r"\d+\.", line)) and "CHAPTER" not in letters(line)[:14]:
                 lines.append(line)
                 pages.append(p)
     return lines, pages, ocr_pages
@@ -64,8 +65,10 @@ def parse_prerequisite(text):
 def parse_feats(cache_dir, book, ruleset, first, last, repairs=None):
     fixes = []
     lines, pages, ocr_pages = load_lines(cache_dir, book, first, last, fixes)
-    for read, printed in (repairs or {}).items():  # scan slips listed in sections.json
-        lines = [l.replace(read, printed) for l in lines]
+    def repair(text):  # scan slips listed in sections.json; run on joined text, so a slip may span two lines
+        for read, printed in (repairs or {}).items():
+            text = text.replace(read, printed)
+        return text
     anchors = [i for i, l in enumerate(lines) if FEAT_LINE.match(l)]
     feats = []
     for n, a in enumerate(anchors):
@@ -86,15 +89,15 @@ def parse_feats(cache_dir, book, ruleset, first, last, repairs=None):
             flags.append(f"name '{name}' contains non-words; check against the page")
         end = anchors[n + 1] - 1 if n + 1 < len(anchors) else len(lines)
         body = [l for l in lines[a + size:end] if re.search(r"[A-Za-z]{2}|\d", l)  # drop rules and stray marks
-                and not re.match(r"CH.{0,2}PTERI?FEATS$", letters(l))]               # and a garbled page footer
+                and not (len(l) < 40 and re.search(r"PTE?RI?FEATS", letters(l)))]     # and a garbled page footer
         # Drop section headings such as "GENERAL FEATS" and the sentence under them.
         body = [l for i, l in enumerate(body) if not (l.isupper() and l.endswith("FEATS"))
                 and not l.startswith("These feats are in the")]
-        text = tidy(body)
+        text = repair(tidy(body))
         feats.append({
             "id": f"feat.{slug(name)}.{book}", "kind": "feat", "name": name,
             "source": {"book": book, "ruleset": ruleset, "page": pages[a - 1], "ocrUsed": pages[a - 1] in ocr_pages, "flags": flags},
-            "category": m.group(1), "prerequisite": parse_prerequisite(prerequisite),
+            "category": m.group(1), "prerequisite": parse_prerequisite(repair(prerequisite)),
             "repeatable": bool(re.search(r"\bRepeatable\.", text)),
             "summary": (re.match(r"(.+?[.!?])(\s|$)", text) or [None, text[:200]])[1][:240],
             "text": text,

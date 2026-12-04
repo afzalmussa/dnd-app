@@ -149,3 +149,18 @@ def test_progression_names_match_feature_names():
         for row in c["progression"]:
             printed = [n for n in row["featuresPrinted"] if n.lower() != "subclass feature"]
             assert printed == [f["name"] for f in c["features"] if f["level"] == row["level"]], (c["name"], row["level"])
+
+
+def test_feat_text_keeps_its_numbers():
+    by_name = {f["name"]: f["text"] for f in read("feats")}
+    for name, text in by_name.items():
+        assert not re.search(r"maximum of(?! (20|30)\b)", text), name
+        assert not re.search(r"[~{}\<\[\]|·]|:;|\bl?dl[O0]|\btoO\b", text), name
+    expected = {"Ritual Caster": ["additional level 1 spell", "prepared with this feature", "Quick Ritual", "increased by this feat. Whenever"],
+                "Interception": ["by 1d10 plus"], "Boon of Recovery": ["ten d10s"], "Great Weapon Master": ["creature to 0 Hit"],
+                "Chef": ["on hand. These", "being made", "eat one of those", "Temporary Hit Points equal"],
+                "Medium Armor Master": ["score by 1, to"], "Moderately Armored": ["Ability Score Increase"],
+                "Spell Sniper": ["your Intelligence"], "Inspiring Leader": ["ability you increased"],
+                "Boon of Speed": ["Escape Artist", "Disengage action"], "Boon of Energy Resistance": ["Acid, Cold", "Psychic, Radiant"],
+                "Boon of Truesight": ["30. Truesight."]}
+    assert {n: [x for x in parts if x not in by_name[n]] for n, parts in expected.items() if any(x not in by_name[n] for x in parts)} == {}
