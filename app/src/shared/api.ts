@@ -2,7 +2,7 @@
 // src/preload/index.ts provides these; src/main/index.ts answers them.
 // Keeping the list here means both sides agree on names and types.
 
-import type { CharacterFile } from './schema/character'
+import type { Ability, CharacterFile } from './schema/character'
 
 export interface CharacterListEntry {
   fileName: string
@@ -74,6 +74,49 @@ export interface FeatInfo {
   supersededBy: string | null
   book: string
   ruleset: string
+}
+
+// A species from the imported data pack. `level` on a trait is the character level that grants it.
+export interface SpeciesInfo {
+  id: string
+  name: string
+  legacy: boolean // 2014 rules
+  creatureType: string
+  sizeOptions: ('Small' | 'Medium')[]
+  speedFeet: number
+  traits: { id: string; name: string; level: number; text: string }[]
+  choices: SpeciesChoice[]
+}
+
+// A lineage or ancestry to pick.
+export interface SpeciesChoice {
+  id: string
+  prompt: string
+  options: SpeciesOption[]
+}
+
+export interface SpeciesOption {
+  id: string
+  name: string
+  text: string
+  speedFeet?: number
+  darkvisionFeet?: number
+  resistance?: string
+  spells?: { level: number; name: string }[] // level = character level that grants it
+}
+
+// A background from the imported data pack.
+export interface BackgroundInfo {
+  id: string
+  name: string
+  legacy: boolean // 2014 style: no ability scores or Origin feat of its own
+  abilityOptions: Ability[]
+  originFeatId: string | null
+  originFeatChoice: string | null
+  grantedFeat?: string
+  skillProficiencies: string[]
+  toolProficiency: string | null
+  equipment: string
 }
 
 export type ContentKind = 'spell' | 'feat' | 'item' | 'class' | 'subclass' | 'species' | 'background' | 'monster'
@@ -212,6 +255,8 @@ export interface AppApi {
   // Removes your version; a book entry comes back, homebrew is deleted.
   deleteContent(kind: ContentKind, id: string): Promise<void>
   listFeats(): Promise<FeatInfo[]>
+  listSpecies(): Promise<SpeciesInfo[]>
+  listBackgrounds(): Promise<BackgroundInfo[]>
   listInfusions(): Promise<InfusionInfo[]>
   listConditions(): Promise<ConditionInfo[]>
   // Beast stat blocks, for companions and Wild Shape; both builds have them.

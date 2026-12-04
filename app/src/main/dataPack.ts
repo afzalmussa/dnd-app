@@ -5,11 +5,12 @@
 import { app } from 'electron'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ConditionInfo, FeatInfo, InfusionInfo, ItemInfo, SpellInfo } from '../shared/api'
+import type { BackgroundInfo, ConditionInfo, FeatInfo, InfusionInfo, ItemInfo, SpeciesInfo, SpellInfo } from '../shared/api'
 import { parsePounds } from '../shared/rules/carrying'
 import { chargesInText } from '../shared/rules/charges'
 import { mergeEntries } from '../shared/rules/contentMerge'
 import type { MonsterStats } from '../shared/rules/encounter'
+import { toBackgroundInfo, toSpeciesInfo } from '../shared/rules/originData'
 import { PLAYER_EDITION } from './edition'
 import { readPackList } from './packList'
 import { loadUserEntries, PACK_FILE, type ContentKind } from './userContent'
@@ -67,6 +68,14 @@ export function listFeats(): FeatInfo[] {
     id: f.id, name: f.name, category: f.category, prerequisite: f.prerequisite?.printed ?? null,
     text: f.text ?? '', supersededBy: f.supersededBy ?? null, book: f.source.book, ruleset: f.source.ruleset
   }))
+}
+
+export function listSpecies(): SpeciesInfo[] {
+  return mergedContent('species').map(toSpeciesInfo)
+}
+
+export function listBackgrounds(): BackgroundInfo[] {
+  return mergedContent('background').map(toBackgroundInfo)
 }
 
 export function listInfusions(): InfusionInfo[] {

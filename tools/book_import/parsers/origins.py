@@ -117,10 +117,30 @@ def species_names(lines):
     return [n.strip() for n in re.split(r",\s*(?:and\s+)?", m.group(1)) if n.strip()] if m else []
 
 
-def parse_species(cache_dir, book, ruleset, first, last, repairs=None):
+def drop_ranges(block, ranges, flags):
+    """Removes tables and picture captions: from the line starting `start` up to the one starting `until` (None: the end)."""
+    for start, until in ranges:
+        i = next((i for i, l in enumerate(block) if l.startswith(start)), None)
+        j = len(block) if i is None or until is None else next((j for j in range(i + 1, len(block)) if block[j].startswith(until)), None)
+        if i is None or j is None:
+            flags.append(f"table or caption starting '{start}' not found")
+        else:
+            block = block[:i] + block[j:]
+    return block
+
+
+def replace_all(text, repairs):
+    for read, printed in (repairs or {}).items():
+        text = text.replace(read, printed)
+    return text
+
+
+def parse_species(cache_dir, book, ruleset, first, last, repairs=None, cfg=None):
+    cfg, repairs = cfg or {}, repairs or {}
     fixes = []
     lines, pages, ocr_pages = load_lines(cache_dir, book, first, last, fixes)
-    names = species_names(lines)
+    lines = [replace_all(l, cfg.get("line_repairs")) for l in lines]
+    names = [repairs.get(n, n) for n in species_names(lines)]  # repaired here, so the headings are found
     anchors = [i for i, l in enumerate(lines) if l.startswith("Creature Type:")]
     out, problems = [], []
     if len(names) != len(anchors):
@@ -145,18 +165,24 @@ def parse_species(cache_dir, book, ruleset, first, last, repairs=None):
             flags.append("line 'As a ..., you have ... special traits' not found")
             stop = 1
         said = re.match(r"^As an? (\w+),", block[stop]) if stop < len(block) else None
-        if said and said.group(1) != name and difflib.SequenceMatcher(None, name.lower(), said.group(1).lower()).ratio() >= 0.6:
-            fixes.append({"page": pages[a], "rule": "species-name-from-trait-line", "before": name, "after": said.group(1)})
-            flags.append(f"species list read '{name}', the traits line says '{said.group(1)}'; used the traits line")
-            name = said.group(1)
+        said = repairs.get(said.group(1), said.group(1)) if said else None
+        if said and said != name and difflib.SequenceMatcher(None, name.lower(), said.lower()).ratio() >= 0.6:
+            fixes.append({"page": pages[a], "rule": "species-name-from-trait-line", "before": name, "after": said})
+            flags.append(f"species list read '{name}', the traits line says '{said}'; used the traits line")
+            name = said
         head = tidy(block[:stop])
         fm = re.match(r"Creature Type:\s*(.*?)\s*Size:\s*(.*?)\s*Speed:\s*(.*)$", head)
         if not fm:
             flags.append(f"creature type, size and speed not read from: {head[:80]}")
         traits, cur = [], None
         prev = ""
-        for line in block[stop + 1:]:
+        body = drop_ranges(block[stop + 1:], cfg.get("drop", {}).get(name, []), flags)
+        for line in body:
+            if not re.search(r"[A-Za-z]{2}|\d", line):  # rules and stray marks
+                continue
             m = TRAIT_START.match(line)
+            if m and m.group(1) in cfg.get("sub_traits", []):  # an option inside the trait above, not a trait
+                m = None
             # A real trait name starts a new paragraph, so the line before it ends a sentence.
             # (Otherwise "...your\nProficiency Bonus. The..." looks like a trait called "Proficiency Bonus".)
             wrapped = len(prev) >= 35 and prev[-1].isalnum()  # a full prose line that did not end its sentence
@@ -166,7 +192,8 @@ def parse_species(cache_dir, book, ruleset, first, last, repairs=None):
             elif cur:
                 cur["lines"].append(line)
             prev = line
-        name = (repairs or {}).get(name, name)  # here, so the species and trait ids use the printed name
+        for t in traits:
+            t["text"] = replace_all(tidy(t["lines"]), cfg.get("text_repairs"))
         sid = f"species.{slug(name)}.{book}"
         out.append({
             "id": sid, "kind": "species", "name": name,
@@ -174,10 +201,48 @@ def parse_species(cache_dir, book, ruleset, first, last, repairs=None):
             "creatureType": fm.group(1) if fm else None, "size": fm.group(2) if fm else None,
             "speed": fm.group(3) if fm else None, "summary": "", "text": "",
             "traits": [{"id": f"feature.{slug(name)}.{slug(t['name'])}.{book}", "name": t["name"], "level": 1,
-                        "summary": tidy(t["lines"])[:240], "text": tidy(t["lines"]),
+                        "summary": t["text"][:240], "text": t["text"],
                         "source": {"book": book, "ruleset": ruleset, "page": pages[a], "ocrUsed": False, "flags": []}}
                        for t in traits],
         })
         if not traits:
             flags.append("no traits found")
     return out, fixes, problems
+
+
+def option_statement(o):
+    """One line from the table values, for options whose table the scan did not keep readable."""
+    out = []
+    if "resistance" in o:
+        out.append(f"Resistance to {o['resistance']} damage.")
+    if "darkvisionFeet" in o:
+        out.append(f"Darkvision {o['darkvisionFeet']} feet.")
+    if "speedFeet" in o:
+        out.append(f"Speed {o['speedFeet']} feet.")
+    out += [f"{'Cantrip' if s['level'] == 1 else 'Level ' + str(s['level']) + ' spell'}: {s['name']}." for s in o.get("spells", [])]
+    return " ".join(out + ([o["note"]] if "note" in o else []))
+
+
+def add_species_choices(species, choices, levels):
+    """Adds trait levels and the choices a species offers (table values from sections.json).
+    An option printed as its own paragraph ("Rock Gnome. ...") takes its text from the trait."""
+    for s in species:
+        for t in s["traits"]:
+            t["level"] = levels.get(t["name"], 1)
+        s["choices"] = []
+        for trait_name, options in choices.get(s["name"], {}).items():
+            text = next((t["text"] for t in s["traits"] if t["name"] == trait_name), None)
+            if text is None:
+                s["source"]["flags"].append(f"no '{trait_name}' trait to hang its choice on")
+                continue
+            heads = [text.find(f"{o['name']}. ") for o in options]
+            built = []
+            for o, at in zip(options, heads):
+                if at < 0:
+                    printed = option_statement(o)
+                else:
+                    end = min((h for h in heads if h > at), default=len(text))
+                    printed = text[at + len(o["name"]) + 2:end].strip()
+                built.append({"id": slug(o["name"]), "name": o["name"], "text": printed,
+                              **{k: v for k, v in o.items() if k not in ("name", "note")}})
+            s["choices"].append({"id": slug(trait_name), "prompt": trait_name, "options": built})

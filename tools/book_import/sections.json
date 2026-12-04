@@ -246,7 +246,23 @@
     },
     "species": {
       "first": 185,
-      "last": 197
+      "last": 196,
+      "line_repairs": {"Hal.fling": "Halfling"},
+      "sub_traits": ["Heavenly Wings", "Inner Radiance", "Necrotic Shroud", "Forest Gnome", "Rock Gnome"],
+      "drop": {"Dragonborn": [["DRACONIC AN CESTORS", "Breath Weapon."]], "Elf": [["ELVEN LINEAGES", "once without a spell"], ["Level 3 Level 5", null]], "Orc": [["lN FE RN", null]], "Tiefling": [["FIENDISH LEGACIES", "When you reach character"], ["Level3 Levels", null]]},
+      "text_repairs": {"ca n trip. '~!1arisma": "cantrip. Charisma", "ch:cHac ter": "character", "usi ng": "using", "aga in": "again", "ldl0": "1d10", "ldlO": "1d10", "1dl2": "1d12", "levels S (": "levels 5 (", "{3d10)": "(3d10)", "3 and S,": "3 and 5,", "Lonb Rest": "Long Rest", "Wisden, ,": "Wisdom,", "you upernatural": "you supernatural", "o _)tions": "options", "1 HP}": "1 HP)", "ChiJI": "Chill", "Grap-)lcd": "Grappled", "whe1 ": "when ", "d2O of a D2O": "d20 of a D20", "Origin feat of your choice": "Origin feat of your choice (see chapter 5). Skilled is recommended."}
+    },
+    "species_levels": {
+      "Draconic Flight": 5,
+      "Large Form": 5,
+      "Celestial Revelation": 3
+    },
+    "species_choices": {
+      "Dragonborn": {"Draconic Ancestry": [{"name": "Black", "resistance": "Acid"}, {"name": "Blue", "resistance": "Lightning"}, {"name": "Brass", "resistance": "Fire"}, {"name": "Bronze", "resistance": "Lightning"}, {"name": "Copper", "resistance": "Acid"}, {"name": "Gold", "resistance": "Fire"}, {"name": "Green", "resistance": "Poison"}, {"name": "Red", "resistance": "Fire"}, {"name": "Silver", "resistance": "Cold"}, {"name": "White", "resistance": "Cold"}]},
+      "Elf": {"Elven Lineage": [{"name": "Drow", "darkvisionFeet": 120, "spells": [{"level": 1, "name": "Dancing Lights"}, {"level": 3, "name": "Faerie Fire"}, {"level": 5, "name": "Darkness"}]}, {"name": "High Elf", "note": "After a Long Rest you can swap the cantrip for another Wizard cantrip.", "spells": [{"level": 1, "name": "Prestidigitation"}, {"level": 3, "name": "Detect Magic"}, {"level": 5, "name": "Misty Step"}]}, {"name": "Wood Elf", "speedFeet": 35, "spells": [{"level": 1, "name": "Druidcraft"}, {"level": 3, "name": "Longstrider"}, {"level": 5, "name": "Pass Without Trace"}]}]},
+      "Gnome": {"Gnomish Lineage": [{"name": "Forest Gnome", "spells": [{"level": 1, "name": "Minor Illusion"}, {"level": 1, "name": "Speak with Animals"}]}, {"name": "Rock Gnome", "spells": [{"level": 1, "name": "Mending"}, {"level": 1, "name": "Prestidigitation"}]}]},
+      "Goliath": {"Giant Ancestry": [{"name": "Cloud's Jaunt (Cloud Giant)"}, {"name": "Fire's Burn (Fire Giant)"}, {"name": "Frost's Chill (Frost Giant)"}, {"name": "Hill's Tumble (Hill Giant)"}, {"name": "Stone's Endurance (Stone Giant)"}, {"name": "Storm's Thunder (Storm Giant)"}]},
+      "Tiefling": {"Fiendish Legacy": [{"name": "Abyssal", "resistance": "Poison", "spells": [{"level": 1, "name": "Poison Spray"}, {"level": 3, "name": "Ray of Sickness"}, {"level": 5, "name": "Hold Person"}]}, {"name": "Chthonic", "resistance": "Necrotic", "spells": [{"level": 1, "name": "Chill Touch"}, {"level": 3, "name": "False Life"}, {"level": 5, "name": "Ray of Enfeeblement"}]}, {"name": "Infernal", "resistance": "Fire", "spells": [{"level": 1, "name": "Fire Bolt"}, {"level": 3, "name": "Hellish Rebuke"}, {"level": 5, "name": "Darkness"}]}]}
     },
     "classes": {
       "barbarian": {

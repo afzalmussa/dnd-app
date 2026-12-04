@@ -24,7 +24,7 @@ from parsers.equipment import parse_armor, parse_weapons
 from parsers.monsters import parse_monsters, validate_monsters
 from parsers.magic_items import parse_magic_items
 from parsers.legacy import parse_legacy_feats, parse_subclasses_2014, parse_subclasses_by_markers
-from parsers.origins import load_lines, parse_feats, parse_species
+from parsers.origins import add_species_choices, load_lines, parse_feats, parse_species
 from parsers.infusions import parse_infusions
 from parsers.spells import parse_spells
 from parsers.subclasses import parse_subclasses
@@ -88,8 +88,9 @@ def main():
         (out_dir / "feats.json").write_text(json.dumps(feats, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"Feats: {len(feats)} parsed, {sum(1 for f in feats if f['source']['flags'] or fp[f['id']])} flagged")
     if kind in ("", "species") and "species" in sections:
-        species, s_fixes, s_top = parse_species(ROOT / "ocr-cache", args.book, book["ruleset"], sections["species"]["first"], sections["species"]["last"], sections.get("name_repairs"))
+        species, s_fixes, s_top = parse_species(ROOT / "ocr-cache", args.book, book["ruleset"], sections["species"]["first"], sections["species"]["last"], sections.get("name_repairs"), sections["species"])
         clean_entries(species, fixes)
+        add_species_choices(species, sections.get("species_choices", {}), sections.get("species_levels", {}))
         fixes += s_fixes
         sp_p = {s["id"]: validate_species(s) for s in species}
         extras.append(("".join(f"<p class='bad'>{p}</p>" for p in s_top)) + species_section(species, sp_p))
