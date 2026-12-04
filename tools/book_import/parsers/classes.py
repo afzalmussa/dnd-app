@@ -35,7 +35,7 @@ def split_names(text):
 
 # ---- trait box -----------------------------------------------------------------------
 
-def read_trait_box(words):
+def read_trait_box(words, repairs=None):
     """Return ({label: value text}, flags).
 
     Each label has an anchor word (its first word, in the label column). Value lines are
@@ -89,6 +89,9 @@ def read_trait_box(words):
         value = re.sub(r"(\w)- ([a-z])", r"\1\2", value)  # "Na- ture" -> "Nature"
         value = re.sub(r"\bA or 8\b", "A or B", value)    # OCR slip: B read as 8
         value = re.sub(r"(\s+[1iIl|])+$", "", value)       # stray border marks after the last word
+        value = re.sub(r"\s+['‘’](?=\s|$)", "", value)       # a border mark read as a lone quote
+        for read, printed in (repairs or {}).items():     # split words listed in sections.json
+            value = value.replace(read, printed)
         fields[label] = "None" if letters(value) == "NONE" else value  # "No ne" -> "None"
     return fields, flags
 
@@ -146,7 +149,7 @@ def first_sentence(text):
 
 # ---- main entry --------------------------------------------------------------------
 
-def parse_class(doc, cache_dir, book, ruleset, name, first_page, last_page, table_page, skills_known=()):
+def parse_class(doc, cache_dir, book, ruleset, name, first_page, last_page, table_page, skills_known=(), box_repairs=None):
     fixes, flags = [], []
     words = doc[first_page - 1].get_text("words")
     cache = {p: ocr.read_cache(cache_dir, book, p) for p in range(first_page, last_page + 1)}
@@ -154,7 +157,7 @@ def parse_class(doc, cache_dir, book, ruleset, name, first_page, last_page, tabl
     source = {"book": book, "ruleset": ruleset, "page": first_page, "ocrUsed": ocr_used, "flags": flags}
 
     # 1. trait box
-    box, box_flags = read_trait_box(words)
+    box, box_flags = read_trait_box(words, box_repairs)
     flags += box_flags
     hit_die = None
     if "Hit Point Die" in box:

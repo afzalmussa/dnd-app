@@ -133,8 +133,10 @@ def parse_features_table(words, page_no):
 
     # Number cells: right of the feature names.
     numeric = []
+    # The digit in "Mystic Arcanum (level 6 spell)" belongs to the name, not to a number column.
+    in_name = lambda w: any(o[4] == "(level" and abs(_center_y(o) - _center_y(w)) <= 3 and 0 <= w[0] - o[2] <= 10 for o in words)
     for w in words:
-        if in_table(w) and w[0] >= feat_x0 + 30:
+        if in_table(w) and w[0] >= feat_x0 + 30 and not in_name(w):
             n = fix_number(w[4], page_no, log)
             if n is None:
                 n = dice_cell(w[4], page_no, log)
@@ -151,7 +153,8 @@ def parse_features_table(words, page_no):
     feature_words = {t["level"]: [] for t in labels}
     for w in words:
         if in_table(w) and _center_y(w) > table_top and feat_x0 - 3 <= w[0] < feature_right:
-            nearest = min(labels, key=lambda t: abs(t["y"] - _center_y(w)))
+            # Rows are top-aligned with their level label, so a wrapped second line belongs to the label above it.
+            nearest = next((t for t in reversed(labels) if t["y"] <= _center_y(w) + 8), labels[0])
             feature_words[nearest["level"]].append((round(_center_y(w) / 4), w[0], w[4]))
 
     # Column positions and names from the number cells and the header words above them.

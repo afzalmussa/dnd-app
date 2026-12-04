@@ -117,14 +117,14 @@ def still_garbled(name):
 
 def repair_names(entries, repairs, log):
     """Names the scan garbled beyond automatic cleaning, listed by hand in sections.json ({read: printed}).
-    Applies to entries and their features; a renamed entry gets a new id."""
+    Applies to entries and their features; a renamed entry gets a new id, except items (inventories store item ids)."""
     def walk(e):
         new = (repairs or {}).get(e.get("name"))
         source = e.get("source") or {}
         if new:
             log.append({"page": source.get("page"), "rule": "name-repair", "before": e["name"], "after": new})
             e["name"] = new
-            if "id" in e:
+            if "id" in e and e.get("kind") != "item":
                 parts = e["id"].split(".")
                 parts[-2] = _slug(new)
                 e["id"] = ".".join(parts)

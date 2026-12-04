@@ -97,7 +97,7 @@ def species_names(lines):
     return [n.strip() for n in re.split(r",\s*(?:and\s+)?", m.group(1)) if n.strip()] if m else []
 
 
-def parse_species(cache_dir, book, ruleset, first, last):
+def parse_species(cache_dir, book, ruleset, first, last, repairs=None):
     fixes = []
     lines, pages, ocr_pages = load_lines(cache_dir, book, first, last, fixes)
     names = species_names(lines)
@@ -146,6 +146,7 @@ def parse_species(cache_dir, book, ruleset, first, last):
             elif cur:
                 cur["lines"].append(line)
             prev = line
+        name = (repairs or {}).get(name, name)  # here, so the species and trait ids use the printed name
         sid = f"species.{slug(name)}.{book}"
         out.append({
             "id": sid, "kind": "species", "name": name,

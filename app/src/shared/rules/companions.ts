@@ -14,7 +14,7 @@ export function changeCompanionHp(companion: Companion, delta: number): void {
   companion.hpCurrent = Math.max(0, Math.min(companion.hpMax, companion.hpCurrent + delta))
 }
 
-// The book import reads the 2024 PHB heading as "Order Wild Shape", so level-ups made with it use that name.
+// Older book imports read the 2024 PHB feature as "Order Wild Shape"; characters levelled with them keep that name.
 export const isWildShape = (name: string) => /^(order )?wild shape$/i.test(name.trim())
 
 export function wildShapeEffects(c: CharacterFile): CustomEffect[] {

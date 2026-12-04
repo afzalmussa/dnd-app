@@ -61,7 +61,7 @@ def main():
     for name in wanted:
         s = sections["classes"][name]
         entry, class_fixes = parse_class(doc, ROOT / "ocr-cache", args.book, book["ruleset"], name,
-                                         s["first"], s["last"], s["table"], known_skills)
+                                         s["first"], s["last"], s["table"], known_skills, sections.get("trait_box_repairs"))
         clean_entries([entry], fixes)
         repair_names([entry], sections.get("name_repairs"), fixes)
         classes.append(entry)
@@ -80,6 +80,7 @@ def main():
     if kind in ("", "feats") and "feats" in sections:
         feats, f_fixes = parse_feats(ROOT / "ocr-cache", args.book, book["ruleset"], sections["feats"]["first"], sections["feats"]["last"])
         clean_entries(feats, fixes)
+        repair_names(feats, sections.get("name_repairs"), fixes)
         fixes += f_fixes
         fp = {f["id"]: validate_feat(f) for f in feats}
         extras.append(feat_section(feats, fp))
@@ -87,7 +88,7 @@ def main():
         (out_dir / "feats.json").write_text(json.dumps(feats, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"Feats: {len(feats)} parsed, {sum(1 for f in feats if f['source']['flags'] or fp[f['id']])} flagged")
     if kind in ("", "species") and "species" in sections:
-        species, s_fixes, s_top = parse_species(ROOT / "ocr-cache", args.book, book["ruleset"], sections["species"]["first"], sections["species"]["last"])
+        species, s_fixes, s_top = parse_species(ROOT / "ocr-cache", args.book, book["ruleset"], sections["species"]["first"], sections["species"]["last"], sections.get("name_repairs"))
         clean_entries(species, fixes)
         fixes += s_fixes
         sp_p = {s["id"]: validate_species(s) for s in species}
@@ -130,6 +131,7 @@ def main():
             (f["id"], f["name"]) for f in json.loads((ROOT / "data-pack" / args.book / "feats.json").read_text(encoding="utf-8"))]
         bgs, b_fixes = parse_backgrounds(ROOT / "ocr-cache", args.book, book["ruleset"], sections["backgrounds"]["first"], sections["backgrounds"]["last"], feat_pairs, doc)
         clean_entries(bgs, fixes)
+        repair_names(bgs, sections.get("name_repairs"), fixes)
         fixes += b_fixes
         bp = {b["id"]: validate_background(b) for b in bgs}
         extras.append(background_section(bgs, bp))
@@ -173,6 +175,7 @@ def main():
                 g["source"]["flags"].append(f"cost is {g['cost']} in the entry but {row['cost']} in the table; check the page")
         items, fixes = w + a + tools + gear, fixes + w_fixes + a_fixes + t_fixes + g_fixes + table_fixes
         clean_entries(items, fixes)
+        repair_names(items, sections.get("name_repairs"), fixes)
         ip = {i["id"]: validate_item(i) for i in items}
         extras.append("".join(f"<p class='bad'>{e}</p>" for e in w_err + a_err) + item_section(items, ip))
         (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
