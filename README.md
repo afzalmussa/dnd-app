@@ -51,17 +51,57 @@ Needs Tesseract at `C:\Program Files\Tesseract-OCR`. Output: `data-pack/phb24/cl
 
 - **Spells tab:** type a spell name in "Add a spell" and pick it from the list. School, casting time, range, components, duration and the description are copied from the book data. Click a spell's name to open its details.
 - **Inventory tab:** pick an item name from the list to fill in its weight. The tab shows carried weight against the limit (Strength x 15 lb).
-- **Level up** (top bar): a guided wizard. It lists what the new level gives you and asks only for the choices that level needs: hit points, subclass, ability score improvement or feat, new cantrips and spells, expertise, weapon mastery. A new class starts at level 1 (multiclassing), with the PHB prerequisite check and multiclass spell slots.
+- **Level up** (top bar): a guided wizard. It lists what the new level gives you and asks only for the choices that level needs: hit points (type the die you rolled, or take the average), subclass, ability score improvement or feat, new cantrips and spells, expertise, weapon mastery. A new class starts at level 1 (multiclassing), with the PHB prerequisite check and multiclass spell slots.
 - **Prepared spells:** the Spells tab counts prepared spells and cantrips against your class table, and lists the whole class list to prepare from. Always-prepared spells (subclass ones are marked for you; tick "Always" in Edit sheet for species or feat spells) do not count.
-- **Check sheet** (top bar): offers missing class and subclass features, missing always-prepared subclass spells, and removal of outdated ones. Nothing changes until you press Apply. A Circle of the Land druid picks the land on the Spells tab (after a Long Rest); that land's spells become always prepared.
+- **Check sheet** (top bar): offers missing class and subclass features, missing always-prepared subclass spells, and removal of outdated ones. Nothing changes until you press Apply. It includes a Circle of the Land druid's spells once a land is chosen (see below).
 - **Export PDF** and **Send to DM** (top bar, and at the end of a level up): Send to DM writes the PDF and the character file into the folder chosen in Settings (asked the first time).
 - **Import a PDF** (Characters, Import from file): reads sheets this app exported (exactly, including the character file attached inside) and fillable Aurora Builder sheets. From an Aurora sheet, class and subclass features come from the book data; species traits, feats, spells, items and numbers come from the sheet. Check the Session Notes afterwards, then run **Check sheet**. Scans, pictures and Roll20 prints are not read by the app (Roll20: `tools/book_import/roll20_sheets.py`).
 - **D&D-style PDF:** to print in the usual character sheet layout, make the blank template once from any sheet exported by Aurora Builder: `.venv\Scripts\python.exe tools\sheet_template\make_template.py "path\to\sheet.pdf"`. It strips that character's values and writes `data-pack\sheet-template\template.json` (git-ignored, copied into builds with the data pack). Spells and full feature text follow on extra pages. Without the template the PDF uses a plain layout. Gender, age, personality traits, deity and the like are left blank because the app does not store them.
 - All of it reads `data-pack/` (made by the book import). Without it, the lists are empty and you can still type everything by hand.
 
-Re-run the full import: `python tools\book_import\import_books.py --book phb24` (and `xge`, `tce`, `bgg`), then `python tools\book_import\multiclass.py`.
+Re-run the full import: `python tools\book_import\import_books.py --book phb24` (and `xge`, `tce`, `bgg`, `mm`), then `python tools\book_import\multiclass.py`.
 
-The Artificer (Tasha's, a legacy 2014 class) is imported by the `tce` run: its table, features, four Artificer Specialists and spell list. Its printed table loses a few "1" digits in the scan; those cells are filled from the Ranger and Paladin half-caster tables and listed in the report. Artificer spells it could not match (not yet imported, such as Longstrider and Expeditious Retreat) are flagged. Prepared spells follow the rule text (Intelligence modifier + half your levels, rounded up), not a table column. The Artificer Infusions list is not imported yet.
+- The `phb24` run also reads the conditions from the Rules Glossary (`data-pack/phb24/conditions.json`).
+- The `tce` run also reads the Artificer Infusions (`data-pack/tce/infusions.json`).
+- The `mm` run ends with `make_beasts`, which copies the Beast stat blocks to `data-pack/beasts/beasts.json`. To remake only that file: `python tools\book_import\make_beasts.py`.
+
+The Artificer (Tasha's, a legacy 2014 class) is imported by the `tce` run: its table, features, four Artificer Specialists and spell list. Its printed table loses a few "1" digits in the scan; those cells are filled from the Ranger and Paladin half-caster tables and listed in the report. Artificer spells it could not match (not yet imported, such as Longstrider and Expeditious Retreat) are flagged. Prepared spells follow the rule text (Intelligence modifier + half your levels, rounded up), not a table column.
+
+## At the table: sheet tools
+
+### No dice
+
+Neither app rolls anything: you roll at the table, and the sheet shows the modifiers and damage dice. Where a roll changes the sheet you type it in. To spend a Hit Die, type the roll and press Spend (the app adds Constitution). At level up, type the hit point roll or take the average. At 0 hit points, press Success, Failure, Natural 20 or Natural 1 for a death save. The only random thing left is music Shuffle.
+
+### Search and condition rules
+
+**Search** in the toolbar, or Ctrl+K, looks through spells, items, feats, class and subclass features, conditions and, in the DM's app only, monsters. Type at least two letters and pick a result to read it. Hover over a condition on the sheet or on a companion to read its rules.
+
+### Casting and concentration
+
+On the Spells tab, prepared spells and cantrips have a **Cast** button. Choose an unused slot of the spell's level or higher; cantrips use none, and ritual spells also offer Cast as ritual. The message that follows has an Undo button, offered until slots or concentration change again. A Warlock's pact slots are cast the same way, but you set their number yourself (Edit sheet) and clear them yourself after a Short Rest.
+
+Casting a concentration spell shows it under your hit points; casting another asks before replacing it. Damage taken through the sheet shows the save DC (10 or half the damage, whichever is higher, at most 30): roll it, then press Held or Lost. Dropping to 0 hit points or taking a Long Rest ends concentration, and End does so by hand.
+
+### Item charges and attunement
+
+On the Inventory tab, **Add charges** gives an item a maximum and says when charges return: short rest, long rest or by hand. Picking an item whose book text prints a number of charges fills it in. Tick a box for each charge used. After a rest the app asks how many each item regained; blank means all. A fourth attuned item is refused. A sheet that already has more keeps them and shows a warning.
+
+### Undo level up
+
+**Undo level up** (top bar) takes back the newest level up, one at a time, for level ups made with this version or later. It restores classes, hit point maximum, features, spells, ability scores, proficiencies and spell slots, so hand edits made to those since are lost (it asks first). Inventory, coins, notes, conditions and damage taken stay.
+
+### Circle of the Land
+
+The Spells tab of a Circle of the Land druid has a **Land** choice: arid, polar, temperate or tropical. That land's spells for your level become always prepared, and changing it removes the ones the old land added. Change it after a Long Rest; the app does not enforce that.
+
+### Artificer infusions
+
+An Artificer has an Infusions list on the Features and Traits tab, with the known and infused-item limits from the class table. With Edit sheet on, learn or forget infusions. At any time, choose which inventory item holds each one; removing the item frees the infusion.
+
+### Companions and Wild Shape
+
+The **Companions** tab holds familiars, mounts and other creatures, each with its own hit points, conditions, notes and stat block. Add a beast by searching, or type any creature (such as a summoned spirit) by hand. Druids also keep known forms there: **Use form** spends a Wild Shape use and shows the stat block and your Wild Shape rules text beside the sheet until you close it. The app does not change your numbers for you.
 
 ## Windows build (Milestone 5)
 
@@ -70,7 +110,7 @@ cd app
 npm run dist
 ```
 
-Makes `app\release\DnD Character Manager-<version>-win.zip` and a portable `.exe` that run without installing anything. The data pack (`data-pack\`) is copied in as a resource; the PDFs, OCR cache and reports are not. Run the book import first so the data pack exists.
+Makes `app\release\DMs Toolbox-<version>-win.zip` and a portable `.exe` that run without installing anything. The data pack (`data-pack\`) is copied in as a resource; the PDFs, OCR cache and reports are not. Run the book import first so the data pack exists.
 
 ## Sharing with the party
 

@@ -279,6 +279,35 @@ test('the sheet never rolls: no roll log, and death saves and hit dice take type
   await app.close()
 })
 
+test('a character file from before the sheet tools opens, rests and is sent to the DM with nothing lost', async () => {
+  const old = {
+    schemaVersion: 1, id: 'e2eoldfile', name: 'Test Veteran',
+    manualValues: { classes: [{ name: 'Wizard', subclass: '', level: 3, hitDie: 6 }], maxHp: 20, proficiencyBonus: 2, armorClass: 12, speed: 30, initiativeBonus: 0 },
+    spellcasting: { ability: 'int', slotsMax: [4, 2, 0, 0, 0, 0, 0, 0, 0] },
+    spells: [{ id: 's1', spellId: null, name: 'Test Spell', level: 1, prepared: true, notes: 'kept note' }],
+    inventory: [{ id: 'i1', itemId: null, name: 'Test staff', quantity: 1, weight: 4, equipped: true, attuned: true, notes: '' }],
+    state: { hpCurrent: 5, spellSlotsUsed: [2, 0, 0, 0, 0, 0, 0, 0, 0], conditions: ['Prone'] }
+  }
+  const file = 'test-veteran-e2eold.json'
+  const { app, page, root } = await launch('player', (r) => writeFileSync(join(r, 'characters', file), JSON.stringify(old)), 'Test Veteran')
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await expect(page.locator('.hp-current')).toHaveText('5')
+  await page.getByRole('button', { name: 'Short Rest' }).click()
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Long Rest' }).click()
+  await expect(page.locator('.hp-current')).toHaveText('20')
+  await expect(page.getByRole('dialog', { name: 'Regain charges' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Send to DM' }).click()
+  await expect.poll(() => readdirSync(join(root, 'send')).filter((f) => f.endsWith('.json') || f.endsWith('.pdf')).length, { timeout: 20000 }).toBe(2)
+  const sent = JSON.parse(readFileSync(join(root, 'send', readdirSync(join(root, 'send')).find((f) => f.endsWith('.json'))!), 'utf-8'))
+  expect(sent.spells).toMatchObject(old.spells)
+  expect(sent.inventory).toMatchObject(old.inventory)
+  expect(sent.state).toMatchObject({ hpCurrent: 20, conditions: ['Prone'], spellSlotsUsed: [0, 0, 0, 0, 0, 0, 0, 0, 0] })
+  expect(errors).toEqual([])
+  await app.close()
+})
+
 test('casting spends a slot and tracks concentration through damage', async () => {
   const details = { school: 'Enchantment', castingTime: 'Action', range: '30 feet', components: 'V, S', duration: '1 minute', concentration: true, ritual: false, description: 'A test spell.', higherLevels: 'More targets.', classes: ['Cleric'], source: 'test' }
   const cleric = {
