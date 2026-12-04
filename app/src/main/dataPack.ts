@@ -25,13 +25,14 @@ interface RawItem {
   name: string
   category: string
   weight: string | null
-  weapon?: { mastery: string | null }
+  weapon?: ItemInfo['weapon'] & { mastery: string | null }
+  armor?: ItemInfo['armor']
   cost: string | null
   source: { book: string; ruleset: string }
 }
 
 export function listItems(): ItemInfo[] {
-  return mergedContent('item').map((raw: RawItem & { weapon?: { mastery: string | null }; magic?: { rarity: string }; attunement?: boolean; text?: string }) => ({
+  return mergedContent('item').map((raw: RawItem & { magic?: { rarity: string }; attunement?: boolean; text?: string }) => ({
     id: raw.id,
     name: raw.name,
     category: raw.category,
@@ -42,7 +43,9 @@ export function listItems(): ItemInfo[] {
     charges: chargesInText(raw.text ?? ''),
     cost: raw.cost,
     book: raw.source.book,
-    ruleset: raw.source.ruleset
+    ruleset: raw.source.ruleset,
+    armor: raw.armor,
+    weapon: raw.weapon
   }))
 }
 

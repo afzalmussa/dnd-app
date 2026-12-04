@@ -33,6 +33,30 @@ def split_names(text):
     return [n.strip() for n in re.split(r",\s*|\s+and\s+|\s+or\s+", text) if n.strip()]
 
 
+# ---- starting equipment --------------------------------------------------------------
+
+GOLD_LOOKALIKES = {"S": "5", "s": "5", "O": "0", "o": "0", "l": "1", "I": "1"}
+
+
+def fix_equipment(text, page, fixes):
+    """Scan slips in a starting equipment text: '(B)lSOGP' -> '(B) 150 GP', 'A or 8;' -> 'A or B:', stray '1' marks."""
+    def gold(m):
+        read = m.group(1)
+        if len(read) < 2 and not read.isdigit():
+            return m.group(0)
+        after = "".join(GOLD_LOOKALIKES.get(c, c) for c in read) + " GP"
+        if m.start() and not m.string[m.start() - 1].isspace():
+            after = " " + after
+        return after
+    out = re.sub(r"\bA or 8\b", "A or B", text)
+    out = re.sub(r"^(Choose A or B);", r"\1:", out)
+    out = re.sub(r"(?<![A-Za-z0-9])([0-9SsOolI]{1,3}) ?GP\b", gold, out)
+    out = re.sub(r" (?:1 )+(?=1 |(?!GP)[A-Z])", " ", out)  # border marks read as a lone "1"
+    if out != text:
+        fixes.append({"page": page, "rule": "starting-equipment", "before": text, "after": out})
+    return out
+
+
 # ---- trait box -----------------------------------------------------------------------
 
 def read_trait_box(words, repairs=None):
@@ -159,6 +183,8 @@ def parse_class(doc, cache_dir, book, ruleset, name, first_page, last_page, tabl
     # 1. trait box
     box, box_flags = read_trait_box(words, box_repairs)
     flags += box_flags
+    if "Starting Equipment" in box:
+        box["Starting Equipment"] = fix_equipment(box["Starting Equipment"], first_page, fixes)
     hit_die = None
     if "Hit Point Die" in box:
         printed = box["Hit Point Die"]

@@ -26,6 +26,8 @@ export interface ItemInfo {
   cost: string | null
   book: string
   ruleset: string
+  armor?: { baseAC: number | null; addsDex?: boolean; dexCap?: number | null; bonus?: boolean } // bonus: a shield
+  weapon?: { group?: string; kind?: string; damage?: string; damageType?: string; properties?: string[] }
 }
 
 // A spell from the imported data pack.

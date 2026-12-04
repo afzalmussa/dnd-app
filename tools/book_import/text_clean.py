@@ -28,6 +28,8 @@ def _split_token(token):
 
 def _should_join(a, b):
     joined = a + b
+    if a.lower() == "or" and b in ("B", "C"):  # "Choose A or B": an option letter, not the end of "orb"
+        return False
     lone = lambda w: len(w) == 1 and w.lower() not in "ai"
     if _z(joined) < MIN_JOINED:
         return False

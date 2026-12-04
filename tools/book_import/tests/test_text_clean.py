@@ -22,3 +22,8 @@ def test_names():
 def test_three_pieces_and_odd_capitals_in_names():
     assert clean_name("Calm E Motio Ns") == "Calm Emotions"
     assert clean_name("C Ommand") == "Command"
+
+
+def test_keeps_the_option_letter_apart_from_or():
+    for s in ("Choose A or B: (A) Robe", "Choose A, B, or C: (A) Robe"):
+        assert fix_spacing(s) == s

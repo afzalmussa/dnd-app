@@ -164,3 +164,13 @@ def test_feat_text_keeps_its_numbers():
                 "Boon of Speed": ["Escape Artist", "Disengage action"], "Boon of Energy Resistance": ["Acid, Cold", "Psychic, Radiant"],
                 "Boon of Truesight": ["30. Truesight."]}
     assert {n: [x for x in parts if x not in by_name[n]] for n, parts in expected.items() if any(x not in by_name[n] for x in parts)} == {}
+
+
+def test_starting_equipment_reads_cleanly():
+    texts = {c["name"]: c["startingEquipment"] for c in read("classes")}
+    texts |= {b["name"]: b["equipment"] for b in read("backgrounds")}
+    bad = {n: t for n, t in texts.items()
+           if not re.fullmatch(r"Choose A(, B,)? or [BC]: \(A\) .+; or \([BC]\) \d+ GP", t) or re.search(r" 1 [A-Z1]", t)}
+    assert bad == {}
+    assert texts["Paladin"].endswith("(B) 150 GP") and texts["Druid"].endswith("(B) 50 GP")
+    assert "11 GP" in texts["Monk"]

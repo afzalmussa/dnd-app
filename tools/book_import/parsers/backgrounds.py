@@ -6,22 +6,11 @@ from wordfreq import zipf_frequency
 
 import ocr
 from ocr_fixes import fix_text
-from parsers.classes import letters, slug
+from parsers.classes import fix_equipment, letters, slug
 
 ABILITY_IDS = {"strength": "str", "dexterity": "dex", "constitution": "con",
                "intelligence": "int", "wisdom": "wis", "charisma": "cha"}
 LABELS = ["Ability Scores", "Feat", "Skill Proficiencies", "Tool Proficiency", "Equipment"]
-GOLD_LOOKALIKES = {"S": "5", "s": "5", "O": "0", "o": "0", "l": "1", "I": "1"}
-
-
-def fix_gold(text, page, fixes):
-    """'(B) SO GP' -> '(B) 50 GP': letters that stand in for digits right before 'GP'."""
-    def sub(m):
-        digits = "".join(GOLD_LOOKALIKES.get(c, c) for c in m.group(1))
-        if digits != m.group(1):
-            fixes.append({"page": page, "rule": "gold-digit", "before": m.group(0), "after": f"{digits} GP"})
-        return f"{digits} GP"
-    return re.sub(r"\b([0-9SOlI]{1,3}) GP\b", lambda m: sub(m) if re.search(r"\d", m.group(1)) or m.group(1) in ("SO", "OO") else m.group(0), text)
 
 
 def printed_list(doc, page_no):
@@ -72,7 +61,8 @@ def parse_backgrounds(cache_dir, book, ruleset, first, last, feats, doc=None):
                 else:
                     flags.append(f"the list prints this name garbled ('{name}')")
             page = lines[a][1]
-        end = anchors[n + 1] - 1 if n + 1 < len(anchors) else len(lines)
+        # Runs up to the next block: its heading may be an unreadable image, and the line before it ours.
+        end = anchors[n + 1] if n + 1 < len(anchors) else len(lines)
         fields, cur = {}, None
         for l, _ in lines[a:end]:
             m = re.match(r"^(Ability Scores|Feat|Skill Proficiencies|Tool Proficiency|Equipment):\s*(.*)", l)
@@ -90,7 +80,7 @@ def parse_backgrounds(cache_dir, book, ruleset, first, last, feats, doc=None):
                 flags.append(f"missing {label}")
         fields = {k: re.sub(r"(\w)- (\w)", r"\1\2", v) for k, v in fields.items()}
         if "Equipment" in fields:
-            fields["Equipment"] = fix_gold(re.sub(r"\bA or 8\b", "A or B", fields["Equipment"]), page, fixes)
+            fields["Equipment"] = fix_equipment(fields["Equipment"], page, fixes)
         abilities = [ABILITY_IDS[w] for w in re.findall(r"[a-z]+", fields.get("Ability Scores", "").lower()) if w in ABILITY_IDS]
         if len(abilities) != 3:
             flags.append(f"ability scores read as {abilities}; expected three")
@@ -157,7 +147,7 @@ def parse_text_backgrounds(cache_dir, book, ruleset, first, last, names, feat_na
         skills = field("Skill Proficiencies")
         equipment = field("Equipment")
         if equipment:
-            equipment = re.sub(r"([a-z])[A-Z]{5,} ([a-z])", r"\1\2", equipment)  # "comBUILDING mon": a heading from the next column
+            equipment = re.sub(r"([a-z])[A-Z][A-Z ]{3,}[A-Z] ([a-z])", r"\1\2", equipment)  # "comBUILDING mon": a heading from the next column
             equipment = re.sub(r"\b[A-Z][A-Z ]{8,}\b", "", equipment).replace("- ", "")
             cut = re.match(r"^(.*?containing \d+ ?gp)", equipment)
             equipment = cut.group(1) if cut else equipment
