@@ -117,7 +117,7 @@ The sounds are files in the sound folder (Settings, "The sound library"; while d
 - **Backups:** Settings, "Backups are saved in" (use a Google Drive folder). A zip of your characters, corrections and notes is saved once a day when the app opens, and when you press Back up now. The newest 15 are kept. To restore, unzip a backup and copy its folders back to the folders Settings shows.
 - **Tests:** `npm test` (rules and logic), `npm run test:e2e` (starts the real app in a temporary profile and checks the toolbar for each role, the sound board, monster search, session recaps, wiki pop-out and backups).
 
-**DM start-up:** when this PC is set to DM, the app opens straight to the screen you used last (the Wiki the first time) and does not ask for a character. The party comes from the DM folder (Settings, "The DM view reads sheets from"): put each player's character file there and the Encounters tab lists them with their live hit points and slots. The encounter is remembered, and hit points live in the players' own sheets, so the next session carries on where it stopped.
+**DM start-up:** DMs Toolbox never asks for a character when it opens (use **Characters** if you want one), and a new install is set to DM. When this PC is set to DM, the app opens straight to the screen you used last (the Wiki the first time). The party comes from the DM folder (Settings, "The DM view reads sheets from"): put each player's character file there and the Encounters tab lists them with their live hit points and slots. The encounter is remembered, and hit points live in the players' own sheets, so the next session carries on where it stopped.
 
 ## Campaigns, colours, wiki images
 

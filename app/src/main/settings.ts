@@ -67,7 +67,7 @@ function newCampaign(name: string, id: string, first: boolean): CampaignSettings
 
 function defaults(): Stored {
   return {
-    musicFolders: [], contentFolder: join(app.getPath('userData'), 'user-content'), role: 'player', audioFolder: devAudioFolder() ?? join(app.getPath('userData'), 'audio'),
+    musicFolders: [], contentFolder: join(app.getPath('userData'), 'user-content'), role: PLAYER_EDITION ? 'player' : 'dm', audioFolder: devAudioFolder() ?? join(app.getPath('userData'), 'audio'),
     activeCampaign: 'main', campaigns: { main: newCampaign('My campaign', 'main', true) }
   }
 }

@@ -35,7 +35,9 @@ async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open
   const page = await app.firstWindow()
   await page.waitForSelector('.toolbar')
   if (role === 'player') {
-    // the picker opens first and covers the toolbar
+    // The DM's build never opens the character list by itself, even when set to player.
+    await expect(page.locator('.picker-backdrop')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Characters' }).click()
     if (open) await page.locator('.picker-list li', { hasText: open }).getByRole('button', { name: 'Open' }).click()
     else await page.getByRole('button', { name: 'New character' }).click()
     await expect(page.locator('.picker-backdrop')).toHaveCount(0)
@@ -229,5 +231,17 @@ test('a cleric gets missing features and spells, prepares from the class list an
   await expect(page.getByText('Always prepared: Arcane Eye')).toBeVisible()
   await page.locator('.modal').getByRole('button', { name: 'Send to DM' }).click()
   await expect(page.getByText(/put in /)).toBeVisible({ timeout: 20000 })
+  await app.close()
+})
+
+test('a fresh DM install starts without asking for a character', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'dnd-e2e-fresh-'))
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], cwd: process.cwd() })
+  const page = await app.firstWindow()
+  await expect(page.getByRole('button', { name: 'Encounters' })).toBeVisible()
+  await expect(page.locator('.picker-backdrop')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Characters' }).click()
+  await page.locator('.picker').getByRole('button', { name: 'Close' }).click()
+  await expect(page.locator('.picker-backdrop')).toHaveCount(0)
   await app.close()
 })

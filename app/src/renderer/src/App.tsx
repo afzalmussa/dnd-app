@@ -31,7 +31,7 @@ const AUTOSAVE_DELAY_MS = 500
 export default function App() {
   const [character, setCharacter] = useState<CharacterFile | null>(null)
   const [fileName, setFileName] = useState<string | null>(null)
-  const [showPicker, setShowPicker] = useState(true)
+  const [showPicker, setShowPicker] = useState(PLAYER_EDITION) // the DM's app never asks for a character at start-up
   const [editing, setEditing] = useState(false)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved')
   const [showEditor, setShowEditor] = useState(false)
@@ -53,7 +53,6 @@ export default function App() {
   useEffect(() => {
     void window.api.getSettings().then((s) => {
       if (s.role === 'dm' && !PLAYER_EDITION) {
-        setShowPicker(false)
         setShowWiki(startScreen === 'wiki')
         setShowEncounters(startScreen === 'encounters')
         setShowSound(startScreen === 'sound')
@@ -309,7 +308,7 @@ export default function App() {
           onOpen={open}
           onNew={createNew}
           onImport={importFile}
-          onClose={character ? () => setShowPicker(false) : undefined}
+          onClose={character || !PLAYER_EDITION ? () => setShowPicker(false) : undefined}
         />
       )}
     </div>
