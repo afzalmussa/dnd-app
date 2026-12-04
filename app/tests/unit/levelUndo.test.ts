@@ -78,6 +78,30 @@ describe('undo level up', () => {
     expect(undone.customEffects.find((e) => e.id === 'cd')!.uses!.used).toBe(2)
   })
 
+  it('leaves conditions, curses, boons and ended effects as they are now', () => {
+    const before = testCleric()
+    const timed = { ...before.customEffects[0], id: 'timed', name: 'Test Aura', uses: null, duration: { type: 'rounds' as const, remaining: 3 } }
+    before.customEffects.push(timed, { ...timed, id: 'old', name: 'Old Test Curse', kind: 'curse' })
+    const up = levelUp(before)
+    const aura = up.customEffects.find((e) => e.id === 'timed')!
+    aura.active = false
+    aura.duration = { type: 'rounds', remaining: 0 }
+    up.customEffects = up.customEffects.filter((e) => e.id !== 'old')
+    const curse = { ...timed, id: 'new', name: 'New Test Curse', kind: 'curse' as const }
+    up.customEffects.push(curse)
+    const undone = undoLevelUp(up)!
+    expect(undone.customEffects.map((e) => e.id)).toEqual(['cd', 'timed', 'new'])
+    expect(undone.customEffects[1]).toMatchObject({ active: false, duration: { type: 'rounds', remaining: 0 } })
+    expect(undone.customEffects[2]).toEqual(curse)
+  })
+
+  it('ends concentration when the undo leaves 0 hit points', () => {
+    const up = levelUp(testCleric())
+    up.state.hpCurrent = 1
+    up.state.concentration = { spellEntryId: 'fb', name: 'Fireball' }
+    expect(undoLevelUp(up)!.state.concentration).toBeNull()
+  })
+
   it('keeps current hit points between 0 and the maximum', () => {
     const low = levelUp(testCleric())
     low.state.hpCurrent = 1
@@ -88,7 +112,12 @@ describe('undo level up', () => {
   })
 
   it('removes the row of a second class', () => {
-    const undone = undoLevelUp(levelUp(testCleric(), rogue))!
+    const before = testCleric()
+    before.manualValues.classes[0].hitDie = 10
+    const up = levelUp(before, rogue)
+    up.state.hitDiceUsed = { d8: 1, d10: 1 }
+    const undone = undoLevelUp(up)!
+    expect(undone.state.hitDiceUsed).toEqual({ d10: 1 })
     expect(undone.manualValues.classes.map((c) => c.name)).toEqual(['Cleric'])
     expect(undone.customEffects.map((e) => e.name)).toEqual(['Channel Divinity'])
   })

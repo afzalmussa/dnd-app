@@ -1,11 +1,12 @@
 // Undoing a level up: applyLevelUp saves the parts it changes, and this puts them back.
-// Everything else (inventory, coins, notes, damage taken) is left as it is now.
+// Everything else (inventory, coins, notes, conditions, damage taken) is left as it is now.
 
-import type { CharacterFile, LevelSnapshot } from '../schema/character'
+import type { CharacterFile, CustomEffect, LevelSnapshot } from '../schema/character'
 import { endConcentration } from './casting'
 import { resourceMax } from './effects'
 import { hitDicePools, maxHp } from './summary'
 
+// shortcut: the history is uncapped and not validated on load; cap or validate it if files grow large or are hand-edited.
 export function snapshotBeforeLevelUp(c: CharacterFile, label: string, hpGain: number): LevelSnapshot {
   return structuredClone({
     label,
@@ -31,7 +32,17 @@ export function undoLevelUp(character: CharacterFile): CharacterFile | null {
   c.manualValues.classes = s.classes
   c.manualValues.maxHp = s.maxHp
   c.manualValues.proficiencyBonus = s.proficiencyBonus
-  c.customEffects = s.customEffects
+  // A level up only adds features and traits. Conditions, curses and boons are play state, as is whether an effect is still running.
+  const isBuild = (e: CustomEffect) => e.kind === 'feature' || e.kind === 'trait'
+  const play = c.customEffects.filter((e) => !isBuild(e))
+  const build = s.customEffects.filter((e) => isBuild(e) && !play.some((x) => x.id === e.id))
+  for (const e of build) {
+    const now = character.customEffects.find((x) => x.id === e.id)
+    if (!now) continue
+    e.active = now.active
+    e.duration = structuredClone(now.duration)
+  }
+  c.customEffects = [...build, ...play]
   c.spells = s.spells
   c.abilityScores = s.abilityScores
   c.proficiencies = s.proficiencies
@@ -44,11 +55,14 @@ export function undoLevelUp(character: CharacterFile): CharacterFile | null {
     if (e.uses && now) e.uses.used = Math.min(now.used, resourceMax(c, e))
   }
   c.state.spellSlotsUsed = c.state.spellSlotsUsed.map((used, i) => Math.min(used, s.slotsMax[i] ?? 0))
-  for (const pool of hitDicePools(c)) {
-    if (pool.used > pool.total) c.state.hitDiceUsed[`d${pool.die}`] = pool.total
+  const totals = new Map(hitDicePools(c).map((p) => [p.die, p.total]))
+  for (const { die, used } of hitDicePools(character)) {
+    const total = totals.get(die)
+    if (!total) delete c.state.hitDiceUsed[`d${die}`]
+    else if (used > total) c.state.hitDiceUsed[`d${die}`] = total
   }
   c.state.hpCurrent = Math.max(0, Math.min(c.state.hpCurrent - s.hpGain, maxHp(c) || Infinity))
   const focus = c.state.concentration
-  if (focus && !c.spells.some((x) => x.id === focus.spellEntryId)) endConcentration(c)
+  if (c.state.hpCurrent === 0 || (focus && !c.spells.some((x) => x.id === focus.spellEntryId))) endConcentration(c)
   return c
 }

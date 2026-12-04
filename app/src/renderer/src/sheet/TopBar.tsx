@@ -198,7 +198,7 @@ export function TopBar() {
             <button
               className="small"
               onClick={() => {
-                if (confirm(`Undo ${lastLevelUp.label}? Changes made by hand since then to features, spells, ability scores, proficiencies and spell slots are lost. Inventory, coins, notes and damage stay.`)) {
+                if (confirm(`Undo ${lastLevelUp.label}? Changes made by hand since then to classes, hit point maximum, features, spells, ability scores, proficiencies and spell slots are lost. Inventory, coins, notes, conditions and damage stay.`)) {
                   update((c) => { Object.assign(c, undoLevelUp(c)) })
                 }
               }}
