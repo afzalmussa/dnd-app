@@ -1,15 +1,39 @@
 // The story wiki: My Notes (private) and the Party Wiki (shared), plain Markdown files.
-// Left: folders and search. Centre: the page (read or edit). Right: properties and "linked from".
+// Left: folders and search. Centre: tabs and the page (read or edit). Right: properties and "linked from".
+// The tabs, open folders, search and scroll positions are remembered per campaign, so the wiki comes back
+// as it was left after another screen, a pop-out or a restart.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { WikiArea, WikiTreeNode } from '../../../shared/api'
 import { backlinks, extractTags, folderNote, readProperties, splitFrontMatter } from '../../../shared/wiki/wiki'
 import { extractShareBlocks, whatsappText, wrapAsSecret, wrapAsShare } from '../../../shared/wiki/publish'
+import {
+  addEmptyTab, closeTab, cycleTab, emptySession, moveTab, openIn, readSession, removedPath, renamedPath,
+  type WikiSession, type WikiTab
+} from '../../../shared/wiki/tabs'
+import { campaignKey } from '../storedState'
 import { decorate, renderPage, type PagesByArea } from './markdown'
+import { WikiTabs } from './WikiTabs'
 
-interface Open { area: WikiArea; path: string }
 interface Conflict { theirs: string; modified: number }
+// The text shown, with the page it belongs to: a save always goes to this page, whatever tab is shown by then.
+interface Page { area: WikiArea; path: string; text: string; dirty: boolean; conflict: Conflict | null }
 interface Ask { title: string; value: string; confirm: (value: string) => void; allowEmpty?: boolean }
+
+function loadSession(): WikiSession {
+  try {
+    const raw = localStorage.getItem(campaignKey('wiki.session'))
+    return raw === null ? emptySession() : readSession(JSON.parse(raw))
+  } catch {
+    return emptySession() // damaged: start empty
+  }
+}
+
+const keyOf = (p: { area: WikiArea; path: string }): string => `${p.area}:${p.path}`
+const isUnder = (p: { area: WikiArea; path: string }, area: WikiArea, path: string): boolean =>
+  p.area === area && (p.path === path || p.path.startsWith(`${path}/`))
+const setTab = (s: WikiSession, change: Partial<WikiTab>): WikiSession =>
+  ({ ...s, tabs: s.tabs.map((t, i) => (i === s.active ? { ...t, ...change } : t)) })
 
 const AREAS: { area: WikiArea; title: string; setting: 'notesFolder' | 'partyWikiFolder' | 'privateFolder' }[] = [
   { area: 'notes', title: 'My Notes', setting: 'notesFolder' },
@@ -24,30 +48,70 @@ function flatten(nodes: WikiTreeNode[]): string[] {
 export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?: () => void }) {
   const [trees, setTrees] = useState<Record<WikiArea, WikiTreeNode[] | null>>({ notes: null, party: null, private: null })
   const [texts, setTexts] = useState<Record<WikiArea, { path: string; text: string }[]>>({ notes: [], party: [], private: [] })
-  const [open, setOpen] = useState<Open | null>(null)
-  const [text, setText] = useState('')
-  const [modified, setModified] = useState<number | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [dirty, setDirty] = useState(false)
   const [status, setStatus] = useState('')
-  const [conflict, setConflict] = useState<Conflict | null>(null)
-  const [search, setSearch] = useState('')
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [ask, setAsk] = useState<Ask | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; area: WikiArea; node: WikiTreeNode } | null>(null)
   const [moving, setMoving] = useState<{ area: WikiArea; node: WikiTreeNode; target: string } | null>(null)
-  const [searchIn, setSearchIn] = useState<{ area: WikiArea; path: string } | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const readRef = useRef<HTMLDivElement>(null)
+  const editorRef = useRef<HTMLTextAreaElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  const treeRef = useRef<HTMLElement>(null)
+  // Key handlers go on the wiki's own document, which is the popped-out window's when it is popped out.
+  const doc = (): Document => rootRef.current?.ownerDocument ?? document
   useEffect(() => {
     if (!menu) return
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null) }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
+    const d = doc()
+    d.addEventListener('keydown', esc)
+    return () => d.removeEventListener('keydown', esc)
   }, [menu])
-  const readRef = useRef<HTMLDivElement>(null)
-  const editorRef = useRef<HTMLTextAreaElement>(null)
   const [role, setRole] = useState<'player' | 'dm'>('player')
   useEffect(() => { void window.api.getSettings().then((s) => setRole(s.role)) }, [])
+
+  // ---- the remembered session --------------------------------------------------------------
+  // sessionRef is always current; the state copy drives rendering. Scroll positions go only into
+  // the ref (no re-render while scrolling) and are stored a moment later.
+  const [session, setSession] = useState(loadSession)
+  const sessionRef = useRef(session)
+  const storeTimer = useRef<number | null>(null)
+  const restoring = useRef(true) // put the remembered scroll back until the user scrolls
+  const storeSession = () => {
+    if (storeTimer.current !== null) { clearTimeout(storeTimer.current); storeTimer.current = null }
+    try { localStorage.setItem(campaignKey('wiki.session'), JSON.stringify(sessionRef.current)) } catch { /* not remembered this time */ }
+  }
+  const update = (change: (s: WikiSession) => WikiSession) => {
+    const before = sessionRef.current
+    const next = change(before)
+    if (next === before) return
+    if (next.tabs[next.active] !== before.tabs[before.active]) restoring.current = true
+    sessionRef.current = next
+    setSession(next)
+    storeSession()
+  }
+  const remember = (change: (s: WikiSession) => WikiSession) => {
+    sessionRef.current = change(sessionRef.current)
+    if (storeTimer.current === null) storeTimer.current = window.setTimeout(storeSession, 300)
+  }
+  const tab: WikiTab | undefined = session.tabs[session.active]
+  const open = tab?.path ? { area: tab.area, path: tab.path } : null
+  const shownKey = open ? keyOf(open) : ''
   const readOnly = open?.area === 'private'
+  const editing = !!tab?.editing && !readOnly
+  const search = session.search
+  const searchIn = session.searchIn
+  const setSearch = (search: string) => update((s) => ({ ...s, search }))
+  const setSearchIn = (searchIn: WikiSession['searchIn']) => update((s) => ({ ...s, searchIn }))
+
+  // ---- the page shown ----------------------------------------------------------------------
+  const [page, setPageState] = useState<Page | null>(null)
+  const pageRef = useRef<Page | null>(null)
+  const setPage = (p: Page | null) => { pageRef.current = p; setPageState(p) }
+  const shown = page && keyOf(page) === shownKey ? page : null
+  const [missing, setMissing] = useState('') // why the tab's page could not be read
+  const [readAgain, setReadAgain] = useState(0)
+  const mtimes = useRef(new Map<string, number>()) // each page's file time when this view last read or wrote it
+  const writes = useRef<Promise<void>>(Promise.resolve()) // one write at a time, so each knows the file time of the last
 
   const pagesByArea: PagesByArea = useMemo(
     () => ({ notes: trees.notes ? flatten(trees.notes) : [], party: trees.party ? flatten(trees.party) : [], private: trees.private ? flatten(trees.private) : [] }),
@@ -67,70 +131,114 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     setTexts({ notes: nt, party: pt, private: vt })
   }, [])
 
-  const openPage = useCallback(async (area: WikiArea, path: string) => {
-    try {
-      const page = await window.api.wikiRead(area, path)
-      setOpen({ area, path })
-      setText(page.content)
-      setModified(page.modified)
-      setDirty(false)
-      setConflict(null)
-      setEditing(false)
-      setStatus('')
-    } catch (e) {
-      setStatus((e as Error).message)
-    }
-  }, [])
+  // Shows a page in this tab, or in a new one. The page being left is saved by the effect that reads the next.
+  const go = (area: WikiArea, path: string, newTab = false, edit = false) =>
+    update((s) => { const next = openIn(s, area, path, newTab); return edit ? setTab(next, { editing: true }) : next })
 
   useEffect(() => { void reload() }, [reload])
 
-  // Files change on disk (Drive syncing, Obsidian): refresh the lists, and the open page if I have not edited it.
+  // Saves a page's text. 'leave': the page is no longer shown, so if the file changed elsewhere meanwhile
+  // the typed text is saved as a copy at once; otherwise the player is asked (the conflict box).
+  function writeText(p: Page, how: 'auto' | 'leave' | 'overwrite'): Promise<void> {
+    const job = writes.current.then(async () => {
+      const key = keyOf(p)
+      try {
+        const r = await window.api.wikiWrite(p.area, p.path, p.text, mtimes.current.get(key) ?? null, how === 'overwrite')
+        const now = pageRef.current
+        const same = now !== null && keyOf(now) === key
+        if (r.ok) {
+          mtimes.current.set(key, r.modified)
+          if (same && now.text === p.text) setPage({ ...now, dirty: false, conflict: null })
+          setStatus('Saved')
+        } else if (how === 'leave') {
+          const copy = await window.api.wikiSaveCopy(p.area, p.path, p.text)
+          setStatus(`${p.path} was changed elsewhere, so your version was saved as ${copy}`)
+        } else if (same) {
+          setPage({ ...now, conflict: { theirs: r.theirs, modified: r.modified } })
+        }
+      } catch (e) {
+        setStatus((e as Error).message)
+      }
+    })
+    writes.current = job
+    return job
+  }
+  const flush = () => { const p = pageRef.current; if (p?.dirty) void writeText(p, 'leave') }
+
+  // Read the tab's page when it changes; unsaved text of the page left is saved first.
+  useEffect(() => {
+    const old = pageRef.current
+    if (old && keyOf(old) === shownKey) return
+    if (old?.dirty) void writeText(old, 'leave')
+    setPage(null)
+    setMissing('')
+    if (!open) return
+    let current = true // a slow read for a tab no longer shown is dropped
+    const { area, path } = open
+    // After any queued save, so coming straight back to a page reads the text just saved.
+    writes.current.then(() => window.api.wikiRead(area, path)).then((p) => {
+      if (!current) return
+      mtimes.current.set(keyOf(open), p.modified)
+      setPage({ area, path, text: p.content, dirty: false, conflict: null })
+    }, (e: Error) => { if (current) setMissing(e.message) })
+    return () => { current = false }
+  }, [shownKey, readAgain])
+
+  // Closing the wiki (another screen, pop-out or back) or the window saves at once.
+  useEffect(() => {
+    const leave = () => { flush(); if (storeTimer.current !== null) storeSession() }
+    window.addEventListener('beforeunload', leave)
+    return () => { window.removeEventListener('beforeunload', leave); leave() }
+  }, [])
+
+  // Files change on disk (Drive syncing, Obsidian): refresh the lists, and the shown page if I have not edited it.
   useEffect(() => {
     return window.api.onWikiChanged(async (area) => {
       await reload()
-      if (open && open.area === area && !dirty) {
-        try {
-          const page = await window.api.wikiRead(open.area, open.path)
-          if (page.modified !== modified) { setText(page.content); setModified(page.modified) }
-        } catch {
-          // the page was removed or renamed elsewhere
+      const p = pageRef.current
+      if (!p) { setReadAgain((n) => n + 1); return } // a page that could not be read may be back
+      if (p.area !== area || p.dirty) return
+      try {
+        const now = await window.api.wikiRead(p.area, p.path)
+        if (pageRef.current === p && now.modified !== mtimes.current.get(keyOf(p))) {
+          mtimes.current.set(keyOf(p), now.modified)
+          setPage({ ...p, text: now.content })
         }
+      } catch {
+        // the page was removed or renamed elsewhere
       }
     })
-  }, [open, dirty, modified, reload])
+  }, [reload])
 
   // Autosave about a second after the last keystroke.
   useEffect(() => {
-    if (!open || !dirty || conflict) return
-    const timer = setTimeout(() => { void save(false) }, 1000)
+    if (!page?.dirty || page.conflict) return
+    const timer = setTimeout(() => { if (pageRef.current) void writeText(pageRef.current, 'auto') }, 1000)
     return () => clearTimeout(timer)
-  }, [text, dirty, open, conflict])
+  }, [page])
 
-  async function save(overwrite: boolean) {
-    if (!open) return
-    const result = await window.api.wikiWrite(open.area, open.path, text, modified, overwrite)
-    if (result.ok) {
-      setModified(result.modified)
-      setDirty(false)
-      setConflict(null)
-      setStatus('Saved')
-    } else {
-      setConflict({ theirs: result.theirs, modified: result.modified })
-    }
-  }
+  const edit = (text: string) => { const p = pageRef.current; if (p) setPage({ ...p, text, dirty: true }) }
 
   async function resolveConflict(choice: 'theirs' | 'mine' | 'copy') {
-    if (!open || !conflict) return
-    if (choice === 'mine') return save(true)
+    const p = pageRef.current
+    if (!p?.conflict) return
+    if (choice === 'mine') return writeText(p, 'overwrite')
     if (choice === 'copy') {
-      const copy = await window.api.wikiSaveCopy(open.area, open.path, text)
+      const copy = await window.api.wikiSaveCopy(p.area, p.path, p.text)
       setStatus(`Your version was saved as ${copy}`)
     }
-    setText(conflict.theirs)
-    setModified(conflict.modified)
-    setDirty(false)
-    setConflict(null)
+    mtimes.current.set(keyOf(p), p.conflict.modified)
+    const now = pageRef.current
+    if (now && keyOf(now) === keyOf(p)) setPage({ ...now, text: p.conflict.theirs, dirty: false, conflict: null })
     await reload()
+  }
+
+  // Before a page or folder moves: save the shown page if it is inside, and read it again from its new place.
+  async function settle(area: WikiArea, path: string) {
+    const p = pageRef.current
+    if (!p || !isUnder(p, area, path)) return
+    setPage(null)
+    if (p.dirty) await writeText(p, 'leave')
   }
 
   const folderForNew = open ? open.path.split('/').slice(0, -1).join('/') : ''
@@ -141,7 +249,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
       confirm: async (name) => {
         const dir = folder ?? (open?.area === area ? folderForNew : '')
         const path = `${dir ? `${dir}/` : ''}${name.replace(/\.md$/i, '')}.md`
-        try { await window.api.wikiCreatePage(area, path, `# ${name.replace(/\.md$/i, '')}\n`); await reload(); await openPage(area, path); setEditing(true) } catch (e) { setStatus((e as Error).message) }
+        try { await window.api.wikiCreatePage(area, path, `# ${name.replace(/\.md$/i, '')}\n`); await reload(); go(area, path, false, true) } catch (e) { setStatus((e as Error).message) }
       }
     })
   }
@@ -171,7 +279,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
 > [!share] Session ${number} recap
 > Write here what the players should read.
 `
-    try { await window.api.wikiCreatePage('notes', path, body); await reload(); await openPage('notes', path); setEditing(true) } catch (e) { setStatus((e as Error).message) }
+    try { await window.api.wikiCreatePage('notes', path, body); await reload(); go('notes', path, false, true) } catch (e) { setStatus((e as Error).message) }
   }
 
   function newFolder(area: WikiArea, folder?: string) {
@@ -195,13 +303,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
       confirm: async (name) => {
         const dir = parentOf(node.path)
         const next = `${dir ? `${dir}/` : ''}${isFolder ? name : `${name.replace(/\.md$/i, '')}.md`}`
-        try {
-          const changed = await window.api.wikiMove(area, node.path, next)
-          setStatus(changed.length ? `Renamed. Links updated in: ${changed.join(', ')}` : 'Renamed.')
-          await reload()
-          if (open?.area === area && open.path === node.path) await openPage(area, next)
-          else if (isFolder && open?.area === area && open.path.startsWith(`${node.path}/`)) await openPage(area, `${next}${open.path.slice(node.path.length)}`)
-        } catch (e) { setStatus((e as Error).message) }
+        await moveEntry(area, node.path, next, 'Renamed')
       }
     })
   }
@@ -211,10 +313,17 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
   async function deleteNode(area: WikiArea, node: WikiTreeNode) {
     const what = node.type === 'folder' ? `the folder "${node.path}" and everything in it` : `"${node.path}"`
     if (!confirm(`Move ${what} to the Recycle Bin?`)) return
-    await window.api.wikiTrash(area, node.path)
-    if (open?.area === area && (open.path === node.path || open.path.startsWith(`${node.path}/`))) { setOpen(null); setText('') }
+    const p = pageRef.current
+    if (p && isUnder(p, area, node.path)) setPage(null) // deleted: its text is not saved again
+    try {
+      await window.api.wikiTrash(area, node.path)
+      update((s) => removedPath(s, area, node.path))
+      setStatus('Moved to the Recycle Bin.')
+    } catch (e) {
+      setStatus((e as Error).message)
+      setReadAgain((n) => n + 1)
+    }
     await reload()
-    setStatus('Moved to the Recycle Bin.')
   }
 
   const deletePage = () => { if (open) void deleteNode(open.area, fileNode(open.path)) }
@@ -232,14 +341,22 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
   const foldersOf = (nodes: WikiTreeNode[]): string[] => nodes.flatMap((n) => (n.type === 'folder' ? [n.path, ...foldersOf(n.children ?? [])] : []))
 
   async function moveNodeTo(area: WikiArea, node: WikiTreeNode, folder: string) {
-    const next = `${folder ? `${folder}/` : ''}${node.path.split('/').pop()}`
+    await moveEntry(area, node.path, `${folder ? `${folder}/` : ''}${node.path.split('/').pop()}`, 'Moved')
+  }
+
+  // Rename or move a page or folder; its tabs, open folders and searched folder follow it.
+  async function moveEntry(area: WikiArea, from: string, to: string, done: string) {
     try {
-      const changed = await window.api.wikiMove(area, node.path, next)
-      setStatus(changed.length ? `Moved. Links updated in: ${changed.join(', ')}` : 'Moved.')
+      await settle(area, from)
+      const changed = await window.api.wikiMove(area, from, to)
+      update((s) => renamedPath(s, area, from, to))
+      setStatus(changed.length ? `${done}. Links updated in: ${changed.join(', ')}` : `${done}.`)
       await reload()
-      if (open?.area === area && open.path === node.path) await openPage(area, next)
-      else if (node.type === 'folder' && open?.area === area && open.path.startsWith(`${node.path}/`)) await openPage(area, `${next}${open.path.slice(node.path.length)}`)
-    } catch (e) { setStatus((e as Error).message) }
+    } catch (e) {
+      setStatus((e as Error).message)
+    } finally {
+      setReadAgain((n) => n + 1) // the shown page, put aside by settle, is read again
+    }
   }
 
   // The right-click menu, with the choices Obsidian offers that this wiki can do.
@@ -251,7 +368,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     if (isFolder) {
       if (!ro) items.push({ label: 'New note', icon: '📝', run: () => newPage(area, node.path) }, { label: 'New folder', icon: '📁', run: () => newFolder(area, node.path) })
     } else {
-      items.push({ label: 'Open', icon: '📄', run: () => void openPage(area, node.path) })
+      items.push({ label: 'Open', icon: '📄', run: () => go(area, node.path) }, { label: 'Open in new tab', icon: '📑', run: () => go(area, node.path, true) })
     }
     if (!ro) items.push({ label: 'Make a copy', icon: '⧉', run: () => void copyNode(area, node), gapBefore: true },
       { label: isFolder ? 'Move folder to…' : 'Move file to…', icon: '↦', run: () => setMoving({ area, node, target: parentOf(node.path) }) })
@@ -282,10 +399,10 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     const end = el.selectionEnd
     if (start === end) { setStatus('Select some text in the editor first.'); return }
     const apply = (title: string, player: string) => {
+      const text = pageRef.current?.text ?? ''
       const selected = text.slice(start, end)
       const wrapped = kind === 'share' ? wrapAsShare(selected, title) : wrapAsSecret(selected, player, title)
-      setText(text.slice(0, start) + wrapped + text.slice(end))
-      setDirty(true)
+      edit(text.slice(0, start) + wrapped + text.slice(end))
     }
     setAsk({
       title: kind === 'share' ? 'Heading for the part you are sharing (optional)' : 'Which player is this secret for? (their name, as set in Settings)', value: '',
@@ -295,8 +412,9 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
 
   // Plain text for pasting into WhatsApp: the shared parts of a DM note, or the whole page.
   async function copyForWhatsApp() {
-    if (!open) return
-    const name = open.path.split('/').pop()!.replace(/\.md$/i, '')
+    if (!shown) return
+    const { text } = shown
+    const name = shown.path.split('/').pop()!.replace(/\.md$/i, '')
     const blocks = extractShareBlocks(text).filter((b) => b.kind === 'share')
     const body = blocks.length ? blocks : [{ kind: 'share' as const, player: null, title: '', body: splitFrontMatter(text).body.trim() }]
     await navigator.clipboard.writeText(whatsappText(name, body))
@@ -304,27 +422,81 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
   }
 
   async function chooseFolder(setting: 'notesFolder' | 'partyWikiFolder' | 'privateFolder') {
-    if (await window.api.chooseFolder(setting)) await reload()
+    if (await window.api.chooseFolder(setting)) { await reload(); setReadAgain((n) => n + 1) }
   }
 
-  // Click in the page: open a wiki link, or offer to create a page that does not exist yet.
-  async function onPageClick(e: React.MouseEvent) {
-    const a = (e.target as HTMLElement).closest('a.wikilink') as HTMLAnchorElement | null
+  // A page in the tree, search results or "linked from". Click: this tab. Ctrl+click or middle-click: a new tab.
+  // Right-click: the page menu.
+  const opener = (area: WikiArea, path: string, then?: (newTab: boolean) => void) => ({
+    onClick: (e: React.MouseEvent) => { const newTab = e.ctrlKey || e.metaKey; go(area, path, newTab); then?.(newTab) },
+    onMouseDown: (e: React.MouseEvent) => { if (e.button === 1) e.preventDefault() }, // no autoscroll
+    onAuxClick: (e: React.MouseEvent) => { if (e.button === 1) { go(area, path, true); then?.(true) } },
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, area, node: fileNode(path) }) }
+  })
+
+  // Click in the page: open a wiki link (Ctrl or middle button: in a new tab), or offer to create a page that does not exist yet.
+  const linkAt = (e: React.MouseEvent) => (e.target as HTMLElement).closest('a.wikilink') as HTMLAnchorElement | null
+  async function onPageClick(e: React.MouseEvent, newTab: boolean) {
+    const a = linkAt(e)
     if (!a) return
     e.preventDefault()
-    if (a.dataset.path && a.dataset.area) return openPage(a.dataset.area as WikiArea, a.dataset.path)
+    if (a.dataset.path && a.dataset.area) return go(a.dataset.area as WikiArea, a.dataset.path, newTab)
+    if (newTab) return
     const name = a.dataset.target ?? ''
     if (open && confirm(`There is no page called "${name}". Create it?`)) {
       const path = `${name.replace(/\.md$/i, '')}.md`
-      try { await window.api.wikiCreatePage(open.area, path, `# ${name}\n`); await reload(); await openPage(open.area, path); setEditing(true) } catch (err) { setStatus((err as Error).message) }
+      try { await window.api.wikiCreatePage(open.area, path, `# ${name}\n`); await reload(); go(open.area, path, false, true) } catch (err) { setStatus((err as Error).message) }
     }
   }
 
-  const html = useMemo(() => (open ? renderPage(text, open.area, open.path) : ''), [text, open, pagesByArea])
-  useEffect(() => { if (readRef.current && open) decorate(readRef.current, open.area, open.path, pagesByArea) }, [html, open, pagesByArea, editing])
+  const text = shown?.text ?? ''
+  const html = useMemo(() => (shown ? renderPage(text, shown.area, shown.path) : ''), [text, shownKey, shown !== null, pagesByArea])
+  useEffect(() => { if (readRef.current && shown) decorate(readRef.current, shown.area, shown.path, pagesByArea) }, [html, shownKey, pagesByArea, editing])
 
-  const props = open ? readProperties(splitFrontMatter(text).front) : []
-  const tags = open ? extractTags(splitFrontMatter(text).body) : []
+  // Scroll: put the tab's remembered place back once the page is drawn, and again as its images load,
+  // until the user scrolls. Scrolling itself is only noted, without drawing the page again.
+  const restore = () => {
+    const t = sessionRef.current.tabs[sessionRef.current.active]
+    if (!restoring.current || !t) return
+    if (mainRef.current) mainRef.current.scrollTop = t.pageTop
+    if (editorRef.current) editorRef.current.scrollTop = t.editTop
+  }
+  useEffect(restore, [html, shownKey, session.active, editing])
+  useEffect(() => {
+    const main = mainRef.current
+    main?.addEventListener('load', restore, true) // images; load does not bubble
+    return () => main?.removeEventListener('load', restore, true)
+  }, [])
+  const userScrolls = () => { restoring.current = false }
+  const noteScroll = (field: 'pageTop' | 'editTop') => (e: React.UIEvent<HTMLElement>) => {
+    const top = e.currentTarget.scrollTop
+    if (!restoring.current) remember((s) => setTab(s, { [field]: top }))
+  }
+
+  // The tree's scroll comes back once the folders are listed.
+  const treeRestored = useRef(false)
+  useEffect(() => {
+    if (treeRestored.current || !treeRef.current || (!trees.notes && !trees.party && !trees.private)) return
+    treeRestored.current = true
+    treeRef.current.scrollTop = sessionRef.current.treeTop
+  }, [trees])
+
+  // Ctrl+W closes the tab (not the window), Ctrl+Tab and Ctrl+Shift+Tab switch tabs.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (!e.ctrlKey || e.altKey) return
+    if (e.key.toLowerCase() === 'w') { e.preventDefault(); update((s) => closeTab(s, s.active)) }
+    else if (e.key === 'Tab') { e.preventDefault(); update((s) => cycleTab(s, e.shiftKey ? -1 : 1)) }
+  }
+  useEffect(() => {
+    const d = doc()
+    const onKey = (e: KeyboardEvent) => keys.current(e)
+    d.addEventListener('keydown', onKey)
+    return () => d.removeEventListener('keydown', onKey)
+  }, [])
+
+  const props = shown ? readProperties(splitFrontMatter(text).front) : []
+  const tags = shown ? extractTags(splitFrontMatter(text).body) : []
   const linkedFrom = open
     ? backlinks(open.path, texts[open.area], pagesByArea[open.area])
     : []
@@ -340,13 +512,13 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     return nodes.map((n) => {
       const key = `${area}:${n.path}`
       if (n.type === 'folder') {
-        const isOpen = expanded.has(key)
+        const isOpen = session.expanded.includes(key)
         const note = folderNote(n.path, pagesByArea[area])
         return (
           <div key={key}>
-            <button className="tree-row" style={{ paddingLeft: depth * 12 }} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, area, node: n }) }} onClick={() => {
-              setExpanded((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next })
-              if (note) void openPage(area, note)
+            <button className="tree-row" style={{ paddingLeft: depth * 12 }} onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, area, node: n }) }} onClick={(e) => {
+              update((s) => ({ ...s, expanded: s.expanded.includes(key) ? s.expanded.filter((k) => k !== key) : [...s.expanded, key] }))
+              if (note) go(area, note, e.ctrlKey || e.metaKey)
             }}>{isOpen ? '▾' : '▸'} {n.name}</button>
             {isOpen && renderNodes(area, n.children ?? [], depth + 1)}
           </div>
@@ -354,14 +526,13 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
       }
       return (
         <button key={key} className={`tree-row ${open?.area === area && open.path === n.path ? 'on' : ''}`} style={{ paddingLeft: depth * 12 + 12 }}
-          onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, area, node: n }) }}
-          onClick={() => openPage(area, n.path)}>{n.name}</button>
+          {...opener(area, n.path)}>{n.name}</button>
       )
     })
   }
 
   return (
-    <div className="wiki">
+    <div className="wiki" ref={rootRef}>
       <div className="wiki-bar">
         <strong>Wiki</strong>
         <button className="small" disabled={readOnly} onClick={() => newPage(open?.area ?? 'notes')}>New page</button>
@@ -373,18 +544,18 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
         {role === 'dm' && <button className="small" onClick={() => publish('all')} title="Publish every note that has shared or secret parts (end of session)">Publish all</button>}
         <button className="small" disabled={!open} onClick={copyForWhatsApp} title="Copy the shared text so you can paste it into WhatsApp">Copy for WhatsApp</button>
         <button className="small" onClick={() => void reload()}>Refresh</button>
-        <span className="muted small wiki-status">{dirty ? 'Unsaved…' : status}</span>
+        <span className="muted small wiki-status">{page?.dirty ? 'Unsaved…' : status}</span>
         {onPopOut && <button className="small" onClick={onPopOut} title="Open the wiki in its own window">Pop out</button>}
         <button className="small" onClick={onClose}>{onPopOut ? 'Back to the sheet' : 'Close window'}</button>
       </div>
       <div className="wiki-body">
-        <aside className="wiki-tree">
+        <aside className="wiki-tree" ref={treeRef} onScroll={(e) => { const top = e.currentTarget.scrollTop; remember((s) => ({ ...s, treeTop: top })) }}>
           <input type="text" className="text-input" placeholder="Search pages and text…" value={search} onChange={(e) => setSearch(e.target.value)} />
           {searchIn && <div className="small"><span className="chip">in {searchIn.path}</span> <button className="small" onClick={() => setSearchIn(null)}>Clear</button></div>}
           {search.trim() || searchIn ? (
             <div>
               {results.length === 0 && <p className="muted small">Nothing found.</p>}
-              {results.map((r) => <button key={`${r.area}${r.path}`} className="tree-row" onClick={() => { setSearch(''); void openPage(r.area, r.path) }}>
+              {results.map((r) => <button key={`${r.area}${r.path}`} className="tree-row" {...opener(r.area, r.path, (newTab) => { if (!newTab) setSearch('') })}>
                 <span className="chip">{r.area === 'notes' ? 'Mine' : r.area === 'party' ? 'Party' : 'DM'}</span> {r.path.replace(/\.md$/i, '')}</button>)}
             </div>
           ) : AREAS.map(({ area, title, setting }) => (
@@ -396,14 +567,16 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
             </div>
           ))}
         </aside>
-        <main className="wiki-page">
-          {!open && <p className="muted">Pick a page on the left, or make a new one. My Notes stay on your PC; the Party Wiki is the shared folder.</p>}
+        <main className="wiki-page" ref={mainRef} onScroll={noteScroll('pageTop')} onWheel={userScrolls} onMouseDown={userScrolls} onKeyDown={userScrolls} onTouchStart={userScrolls}>
+          <WikiTabs tabs={session.tabs} active={session.active} onSelect={(i) => update((s) => ({ ...s, active: i }))}
+            onClose={(i) => update((s) => closeTab(s, i))} onAdd={() => update(addEmptyTab)} onMove={(from, to) => update((s) => moveTab(s, from, to))} />
+          {!open && <p className="muted">Pick a page on the left, or make a new one. My Notes stay on your PC; the Party Wiki is the shared folder. Ctrl+click or middle-click opens a page in a new tab.</p>}
           {open && (
             <>
               <div className="wiki-title">
                 <h2>{open.path.split('/').pop()!.replace(/\.md$/i, '')}</h2>
                 <span className="muted small">{open.area === 'notes' ? 'My Notes' : open.area === 'party' ? 'Party Wiki' : 'From the DM'} / {open.path}</span>
-                {!readOnly && <button className="small" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>}
+                {!readOnly && shown && <button className="small" onClick={() => update((s) => setTab(s, { editing: !editing }))}>{editing ? 'Done' : 'Edit'}</button>}
                 {editing && open.area === 'notes' && (
                   <>
                     <button className="small" onClick={() => markSelection('share')} title="Mark the selected text as shared with the whole party">Share selection</button>
@@ -411,7 +584,8 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
                   </>
                 )}
               </div>
-              {conflict && (
+              {missing && !shown && <p className="wiki-missing">This page could not be read ({missing}). It may have been renamed or deleted outside the app, or its wiki folder is not chosen. Close the tab, or choose the folder.</p>}
+              {shown?.conflict && (
                 <div className="conflict">
                   <strong>This page was changed somewhere else while you had it open.</strong>
                   <div>
@@ -421,15 +595,17 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
                   </div>
                 </div>
               )}
-              <div className={editing ? 'wiki-split' : ''}>
-                {editing && <textarea ref={editorRef} className="wiki-editor" value={text} spellCheck onChange={(e) => { setText(e.target.value); setDirty(true) }} />}
-                <div ref={readRef} className="wiki-read" onClick={onPageClick} dangerouslySetInnerHTML={{ __html: html }} />
-              </div>
+              {shown && <div className={editing ? 'wiki-split' : ''}>
+                {editing && <textarea ref={editorRef} className="wiki-editor" value={text} spellCheck onChange={(e) => edit(e.target.value)} onScroll={noteScroll('editTop')} />}
+                <div ref={readRef} className="wiki-read" onClick={(e) => void onPageClick(e, e.ctrlKey || e.metaKey)} dangerouslySetInnerHTML={{ __html: html }}
+                  onMouseDown={(e) => { if (e.button === 1 && linkAt(e)) e.preventDefault() }} onAuxClick={(e) => { if (e.button === 1) void onPageClick(e, true) }}
+                  onContextMenu={(e) => { const a = linkAt(e); if (a?.dataset.path && a.dataset.area) { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, area: a.dataset.area as WikiArea, node: fileNode(a.dataset.path) }) } }} />
+              </div>}
             </>
           )}
         </main>
         <aside className="wiki-side">
-          {open && (
+          {open && shown && (
             <>
               <div className="small-label">Properties</div>
               {props.length === 0 && tags.length === 0 && <p className="muted small">None.</p>}
@@ -437,7 +613,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
               {tags.length > 0 && <div className="small">{tags.map((t) => <span key={t} className="chip">#{t}</span>)}</div>}
               <div className="small-label" style={{ marginTop: '1rem' }}>Linked from</div>
               {linkedFrom.length === 0 && <p className="muted small">No page links here.</p>}
-              {linkedFrom.map((p) => <button key={p} className="tree-row" onClick={() => openPage(open.area, p)}>{p.replace(/\.md$/i, '')}</button>)}
+              {linkedFrom.map((p) => <button key={p} className="tree-row" {...opener(open.area, p)}>{p.replace(/\.md$/i, '')}</button>)}
             </>
           )}
         </aside>

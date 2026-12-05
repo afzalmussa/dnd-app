@@ -95,15 +95,33 @@ export function cycleTab(s: WikiSession, delta: 1 | -1): WikiSession {
 
 // ---- following the files ---------------------------------------------------------------------
 
-// `path` is a page, or a folder holding the tab's page.
-const isUnder = (tab: WikiTab, area: Area, path: string): boolean =>
+// `path` is a page, or a folder holding the tab's page (or the open or searched folder).
+const isUnder = (tab: { area: Area; path: string }, area: Area, path: string): boolean =>
   tab.area === area && (tab.path === path || tab.path.startsWith(`${path}/`))
 
+// Open folders are kept as `${area}:${path}`.
+const folderKey = (key: string): { area: Area; path: string } | null => {
+  const i = key.indexOf(':')
+  const area = key.slice(0, i)
+  return isArea(area) ? { area, path: key.slice(i + 1) } : null
+}
+
 export function renamedPath(s: WikiSession, area: Area, from: string, to: string): WikiSession {
-  return { ...s, tabs: s.tabs.map((t) => (isUnder(t, area, from) ? { ...t, path: to + t.path.slice(from.length) } : t)) }
+  const moved = <T extends { area: Area; path: string }>(x: T): T => (isUnder(x, area, from) ? { ...x, path: to + x.path.slice(from.length) } : x)
+  return {
+    ...s,
+    tabs: s.tabs.map(moved),
+    expanded: s.expanded.map((k) => { const f = folderKey(k); return f && isUnder(f, area, from) ? `${area}:${moved(f).path}` : k }),
+    searchIn: s.searchIn && moved(s.searchIn)
+  }
 }
 
 export function removedPath(s: WikiSession, area: Area, path: string): WikiSession {
   // From the right, so the indexes still to be checked do not shift.
-  return s.tabs.reduceRight((next, t, i) => (isUnder(t, area, path) ? closeTab(next, i) : next), s)
+  const closed = s.tabs.reduceRight((next, t, i) => (isUnder(t, area, path) ? closeTab(next, i) : next), s)
+  return {
+    ...closed,
+    expanded: s.expanded.filter((k) => { const f = folderKey(k); return !(f && isUnder(f, area, path)) }),
+    searchIn: s.searchIn && isUnder(s.searchIn, area, path) ? null : s.searchIn
+  }
 }

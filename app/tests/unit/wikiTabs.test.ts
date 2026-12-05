@@ -91,6 +91,20 @@ describe('rename and remove', () => {
     expect(paths(removedPath(mixed(), 'notes', 'ab/y.md'))).toEqual(['a/x.md', 'a/x.md'])
     expect(removedPath(openIn(openIn(emptySession(), 'notes', 'a/x.md', true), 'notes', 'a/y.md', true), 'notes', 'a').tabs).toEqual([])
   })
+  it('open folders and the searched folder follow a rename', () => {
+    const s = { ...mixed(), expanded: ['notes:a', 'notes:a/b', 'notes:ab', 'party:a'], searchIn: { area: 'notes' as const, path: 'a/b' } }
+    const next = renamedPath(s, 'notes', 'a', 'z')
+    expect(next.expanded).toEqual(['notes:z', 'notes:z/b', 'notes:ab', 'party:a'])
+    expect(next.searchIn).toEqual({ area: 'notes', path: 'z/b' })
+    expect(renamedPath(s, 'party', 'a', 'z').searchIn).toEqual({ area: 'notes', path: 'a/b' })
+  })
+  it('open folders and the searched folder go with a removed folder', () => {
+    const s = { ...mixed(), expanded: ['notes:a', 'notes:a/b', 'notes:ab', 'party:a'], searchIn: { area: 'notes' as const, path: 'a/b' } }
+    const next = removedPath(s, 'notes', 'a')
+    expect(next.expanded).toEqual(['notes:ab', 'party:a'])
+    expect(next.searchIn).toBeNull()
+    expect(removedPath(s, 'notes', 'ab').searchIn).toEqual({ area: 'notes', path: 'a/b' })
+  })
 })
 
 describe('readSession', () => {

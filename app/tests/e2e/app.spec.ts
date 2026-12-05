@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -762,4 +762,163 @@ test('a character the DM makes while on another screen is shown on the sheet', a
   await page.getByRole('button', { name: 'Blank sheet' }).click()
   await expect(page.locator('.top-bar')).toBeVisible()
   await app.close()
+})
+
+// ---- wiki tabs ---------------------------------------------------------------------------------
+
+const NL = String.fromCharCode(10)
+function seedWiki(r: string): void {
+  mkdirSync(join(r, 'notes', 'Places'), { recursive: true })
+  writeFileSync(join(r, 'notes', 'Places', 'Inn.md'), '# Inn')
+  writeFileSync(join(r, 'notes', 'Long.md'), ['# Long', ...Array.from({ length: 300 }, (_, i) => `Line ${i}`)].join(NL + NL))
+  writeFileSync(join(r, 'notes', 'Barkeep.md'), `# Barkeep${NL}${NL}Pours ale.`)
+}
+const wikiTabs = (page: Page) => page.locator('.wiki-tabs .wiki-tab')
+const treePage = (page: Page, name: string) => page.locator('.wiki-tree').getByRole('button', { name, exact: true })
+const relaunch = async (root: string) => {
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${join(root, 'userdata')}`], cwd: process.cwd() })
+  const page = await app.firstWindow()
+  await page.waitForSelector('.toolbar')
+  return { app, page }
+}
+
+test('wiki tabs keep their page, scroll, edit mode, open folders and search across screens and restarts', async () => {
+  const { app, page, root } = await launch('dm', seedWiki)
+  await treePage(page, 'Long').click()
+  const main = page.locator('.wiki-page')
+  await expect(main).toContainText('Line 299')
+  await main.hover()
+  await page.mouse.wheel(0, 1500)
+  await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBeGreaterThan(500)
+  const top = await main.evaluate((el) => el.scrollTop)
+  await treePage(page, 'Barkeep').click({ modifiers: ['Control'] })
+  await expect(wikiTabs(page)).toHaveCount(2)
+  await page.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  await expect(page.locator('.wiki-editor')).toBeVisible()
+  await treePage(page, '▸ Places').click()
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Wiki' }).click()
+  await expect(wikiTabs(page)).toHaveText([/Long/, /Barkeep/])
+  await expect(page.locator('.wiki-tab.on')).toContainText('Barkeep')
+  await expect(page.locator('.wiki-editor')).toBeVisible()
+  await expect(treePage(page, 'Inn')).toBeVisible()
+  await wikiTabs(page).first().click()
+  await expect(main).toContainText('Line 299')
+  await expect.poll(() => main.evaluate((el) => el.scrollTop)).toBeCloseTo(top, -1)
+  await page.getByPlaceholder('Search pages and text…').fill('ale')
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Wiki' }).click()
+  await expect(page.getByPlaceholder('Search pages and text…')).toHaveValue('ale')
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Wiki' }).click() // the DM reopens on the wiki
+  await app.close()
+  const again = await relaunch(root)
+  await expect(wikiTabs(again.page)).toHaveText([/Long/, /Barkeep/])
+  await expect(again.page.locator('.wiki-tab.on')).toContainText('Long')
+  await again.app.close()
+})
+
+test('text typed just before leaving the wiki or closing the app is saved', async () => {
+  const { app, page, root } = await launch('dm', seedWiki)
+  const file = join(root, 'notes', 'Barkeep.md')
+  await treePage(page, 'Barkeep').click()
+  await page.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  await page.locator('.wiki-editor').fill('typed fast')
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await expect.poll(() => readFileSync(file, 'utf-8')).toBe('typed fast')
+  await page.getByRole('button', { name: 'Wiki' }).click()
+  await page.locator('.wiki-editor').fill('typed before closing')
+  await app.close()
+  expect(readFileSync(file, 'utf-8')).toBe('typed before closing')
+})
+
+test('leaving a page changed on disk while typing keeps both versions', async () => {
+  const { app, page, root } = await launch('dm', seedWiki)
+  const file = join(root, 'notes', 'Barkeep.md')
+  await treePage(page, 'Barkeep').click()
+  await treePage(page, 'Long').click({ modifiers: ['Control'] })
+  await wikiTabs(page).first().click()
+  await page.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  await page.locator('.wiki-editor').fill('mine')
+  writeFileSync(file, 'theirs')
+  await wikiTabs(page).nth(1).click()
+  await expect.poll(() => existsSync(join(root, 'notes', 'Barkeep (my copy).md')) && readFileSync(join(root, 'notes', 'Barkeep (my copy).md'), 'utf-8')).toBe('mine')
+  expect(readFileSync(file, 'utf-8')).toBe('theirs')
+  await app.close()
+})
+
+test('a wiki tab closes by its × and by Ctrl+W, and the window stays open', async () => {
+  const { app, page } = await launch('dm', seedWiki)
+  await treePage(page, 'Long').click()
+  await treePage(page, 'Barkeep').click({ modifiers: ['Control'] })
+  await treePage(page, 'Long').click({ button: 'middle' })
+  await expect(wikiTabs(page)).toHaveText([/Long/, /Barkeep/, /Long/])
+  await expect(page.locator('.wiki-tab.on')).toContainText('Long')
+  await page.keyboard.press('Control+Shift+Tab')
+  await expect(page.locator('.wiki-tab.on')).toContainText('Barkeep')
+  await page.keyboard.press('Control+Tab')
+  await page.keyboard.press('Control+Tab')
+  await expect(wikiTabs(page).first()).toHaveClass(/on/)
+  await wikiTabs(page).nth(1).dragTo(wikiTabs(page).first())
+  await expect(wikiTabs(page)).toHaveText([/Barkeep/, /Long/, /Long/])
+  await wikiTabs(page).first().getByRole('button', { name: 'Close tab' }).click()
+  await expect(wikiTabs(page)).toHaveCount(2)
+  await page.keyboard.press('Control+w')
+  await expect(wikiTabs(page)).toHaveCount(1)
+  // A key press as Windows sends it, which also reaches Electron's menu (its Close Window is Ctrl+W).
+  await app.evaluate(({ BrowserWindow }) => {
+    const contents = BrowserWindow.getAllWindows()[0].webContents
+    contents.sendInputEvent({ type: 'keyDown', keyCode: 'W', modifiers: ['control'] })
+    contents.sendInputEvent({ type: 'keyUp', keyCode: 'W', modifiers: ['control'] })
+  })
+  await expect(wikiTabs(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length)).toBe(1)
+  await expect(page.locator('.wiki')).toBeVisible()
+  // In the popped-out window too.
+  await treePage(page, 'Long').click()
+  const opened = app.waitForEvent('window')
+  await page.getByRole('button', { name: 'Pop out' }).click()
+  const popup = await opened
+  await expect(popup.locator('.wiki-tab')).toHaveCount(1)
+  await popup.locator('.wiki-page').click()
+  await popup.keyboard.press('Control+w')
+  await expect(popup.locator('.wiki-tab')).toHaveCount(0)
+  await expect(popup.locator('.wiki')).toBeVisible()
+  await app.close()
+})
+
+test('a page renamed in a background tab is followed, and deleting it closes its tab', async () => {
+  const { app, page } = await launch('dm', seedWiki)
+  await treePage(page, 'Barkeep').click()
+  await treePage(page, 'Long').click({ modifiers: ['Control'] })
+  await treePage(page, 'Barkeep').click({ button: 'right' })
+  await page.locator('.context-menu').getByRole('button', { name: 'Rename…' }).click()
+  await page.locator('.modal input').fill('Bartender')
+  await page.locator('.modal').getByRole('button', { name: 'OK' }).click()
+  await expect(wikiTabs(page)).toHaveText([/Bartender/, /Long/])
+  await expect(page.locator('.wiki-tab.on')).toContainText('Long')
+  page.once('dialog', (d) => void d.accept())
+  await treePage(page, 'Bartender').click({ button: 'right' })
+  await page.locator('.context-menu').getByRole('button', { name: 'Delete' }).click()
+  await expect(wikiTabs(page)).toHaveText([/Long/])
+  await app.close()
+})
+
+test('a remembered page that is gone says so, and a damaged session opens an empty wiki', async () => {
+  const { app, page, root } = await launch('dm', seedWiki)
+  await treePage(page, 'Barkeep').click()
+  await treePage(page, 'Long').click({ modifiers: ['Control'] })
+  await app.close()
+  rmSync(join(root, 'notes', 'Barkeep.md'))
+  const again = await relaunch(root)
+  await wikiTabs(again.page).first().click()
+  await expect(again.page.locator('.wiki-missing')).toContainText('could not be read')
+  await wikiTabs(again.page).nth(1).click()
+  await expect(again.page.locator('.wiki-page')).toContainText('Line 299')
+  await again.page.evaluate(() => localStorage.setItem(`wiki.session:${window.api.campaignId}`, '{damaged'))
+  await again.page.reload()
+  await expect(again.page.locator('.wiki')).toBeVisible()
+  await expect(wikiTabs(again.page)).toHaveCount(0)
+  await again.app.close()
 })
