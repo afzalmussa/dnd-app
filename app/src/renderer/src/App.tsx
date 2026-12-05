@@ -9,7 +9,7 @@ import { APP_NAME, PLAYER_EDITION } from './edition'
 const SoundboardTab = PLAYER_EDITION ? () => null : lazy(() => import('./dm/SoundboardTab').then((m) => ({ default: m.SoundboardTab })))
 const EncountersTab = PLAYER_EDITION ? () => null : lazy(() => import('./dm/EncountersTab').then((m) => ({ default: m.EncountersTab })))
 const PartyView = PLAYER_EDITION ? (_: { onClose: () => void }) => null : lazy(() => import('./dm/PartyView').then((m) => ({ default: m.PartyView })))
-import { WikiView } from './wiki/WikiView'
+import { saveWikiNow, WikiView } from './wiki/WikiView'
 import { ContentEditor } from './editor/ContentEditor'
 import { SettingsDialog } from './settings/SettingsDialog'
 import type { CharacterFile } from '../../shared/schema/character'
@@ -188,7 +188,7 @@ export default function App() {
       <header className="toolbar">
         <strong className="app-name">{APP_NAME}</strong>
         {campaigns.length > 1 && (
-          <select className="campaign-select" value={activeCampaign} title="Switch campaign" onChange={(e) => { void window.api.switchCampaign(e.target.value).then(() => window.location.reload()) }}>
+          <select className="campaign-select" value={activeCampaign} title="Switch campaign" onChange={(e) => { const id = e.target.value; void saveWikiNow().then(() => window.api.switchCampaign(id)).then(() => window.location.reload()) }}>
             {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         )}

@@ -15,9 +15,9 @@ import { campaignKey } from '../storedState'
 import { decorate, renderPage, type PagesByArea } from './markdown'
 import { WikiTabs } from './WikiTabs'
 
-interface Conflict { theirs: string; modified: number }
+interface Conflict { theirs: string; modified: number; restored?: boolean } // restored: kept text from a failed save
 // The text shown, with the page it belongs to: a save always goes to this page, whatever tab is shown by then.
-interface Page { area: WikiArea; path: string; text: string; dirty: boolean; conflict: Conflict | null }
+interface Page { area: WikiArea; path: string; text: string; dirty: boolean; conflict: Conflict | null; failed?: string }
 interface Ask { title: string; value: string; confirm: (value: string) => void; allowEmpty?: boolean }
 
 function loadSession(): WikiSession {
@@ -30,6 +30,31 @@ function loadSession(): WikiSession {
 }
 
 const keyOf = (p: { area: WikiArea; path: string }): string => `${p.area}:${p.path}`
+
+// Text that could be saved neither to its page nor as a copy (folder locked or gone) is kept on this PC
+// until the page is opened again.
+type Unsaved = { area: WikiArea; path: string; text: string }
+const unsavedKey = () => campaignKey('wiki.unsaved')
+function readUnsaved(): Unsaved[] {
+  try { const v = JSON.parse(localStorage.getItem(unsavedKey()) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
+}
+function keepUnsaved(p: Unsaved): boolean {
+  try {
+    localStorage.setItem(unsavedKey(), JSON.stringify([...readUnsaved().filter((u) => keyOf(u) !== keyOf(p)), { area: p.area, path: p.path, text: p.text }]))
+    return true
+  } catch { return false }
+}
+function takeUnsaved(area: WikiArea, path: string): string | null {
+  const all = readUnsaved()
+  const hit = all.find((u) => u.area === area && u.path === path && typeof u.text === 'string')
+  if (hit) try { localStorage.setItem(unsavedKey(), JSON.stringify(all.filter((u) => u !== hit))) } catch { /* shown anyway */ }
+  return hit ? hit.text : null
+}
+const reason = (e: unknown): string => (e as Error).message.replace(/^Error invoking remote method '\w+': (Error: )?/, '')
+
+// Saves the wiki's unsaved text now, before the folders it writes to change (another campaign or folder).
+let saveShown: (() => Promise<void>) | null = null
+export const saveWikiNow = (): Promise<void> => saveShown?.() ?? Promise.resolve()
 const isUnder = (p: { area: WikiArea; path: string }, area: WikiArea, path: string): boolean =>
   p.area === area && (p.path === path || p.path.startsWith(`${path}/`))
 const setTab = (s: WikiSession, change: Partial<WikiTab>): WikiSession =>
@@ -139,25 +164,36 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
 
   // Saves a page's text. 'leave': the page is no longer shown, so if the file changed elsewhere meanwhile
   // the typed text is saved as a copy at once; otherwise the player is asked (the conflict box).
+  // A leave that cannot be written at all goes to a copy, else is kept on this PC (keepUnsaved).
   function writeText(p: Page, how: 'auto' | 'leave' | 'overwrite'): Promise<void> {
+    const key = keyOf(p)
+    const shownNow = (): Page | null => (pageRef.current && keyOf(pageRef.current) === key ? pageRef.current : null)
     const job = writes.current.then(async () => {
-      const key = keyOf(p)
       try {
         const r = await window.api.wikiWrite(p.area, p.path, p.text, mtimes.current.get(key) ?? null, how === 'overwrite')
-        const now = pageRef.current
-        const same = now !== null && keyOf(now) === key
+        const now = shownNow()
         if (r.ok) {
           mtimes.current.set(key, r.modified)
-          if (same && now.text === p.text) setPage({ ...now, dirty: false, conflict: null })
+          if (now && now.text === p.text) setPage({ ...now, dirty: false, conflict: null, failed: undefined })
           setStatus('Saved')
         } else if (how === 'leave') {
           const copy = await window.api.wikiSaveCopy(p.area, p.path, p.text)
           setStatus(`${p.path} was changed elsewhere, so your version was saved as ${copy}`)
-        } else if (same) {
+        } else if (now) {
           setPage({ ...now, conflict: { theirs: r.theirs, modified: r.modified } })
         }
       } catch (e) {
-        setStatus((e as Error).message)
+        const why = reason(e)
+        const now = shownNow()
+        if (how !== 'leave') { if (now) setPage({ ...now, failed: why }); else setStatus(why); return }
+        try {
+          const copy = await window.api.wikiSaveCopy(p.area, p.path, p.text)
+          setStatus(`Could not save ${p.path} (${why}), so your version was saved as ${copy}`)
+        } catch {
+          setStatus(keepUnsaved(p)
+            ? `Could not save ${p.path} (${why}). Your text is kept and comes back when you open the page again.`
+            : `Could not save ${p.path} (${why}), and your text could not be kept.`)
+        }
       }
     })
     writes.current = job
@@ -178,11 +214,28 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     // After any queued save, so coming straight back to a page reads the text just saved.
     writes.current.then(() => window.api.wikiRead(area, path)).then((p) => {
       if (!current) return
+      const kept = takeUnsaved(area, path)
+      if (kept !== null && kept !== p.content) {
+        // Text kept from a failed save: shown unsaved, and the player chooses (nothing is overwritten unasked).
+        mtimes.current.set(keyOf(open), -1) // so leaving it saves a copy, not over the file
+        setPage({ area, path, text: kept, dirty: true, conflict: { theirs: p.content, modified: p.modified, restored: true } })
+        return
+      }
       mtimes.current.set(keyOf(open), p.modified)
       setPage({ area, path, text: p.content, dirty: false, conflict: null })
     }, (e: Error) => { if (current) setMissing(e.message) })
     return () => { current = false }
   }, [shownKey, readAgain])
+
+  // Before another campaign or folder is chosen: save now, while the folders are still this page's.
+  useEffect(() => {
+    saveShown = async () => {
+      const p = pageRef.current
+      if (p?.dirty) { setPage(null); await writeText(p, 'leave'); setReadAgain((n) => n + 1) }
+      await writes.current
+    }
+    return () => { saveShown = null }
+  }, [])
 
   // Closing the wiki (another screen, pop-out or back) or the window saves at once.
   useEffect(() => {
@@ -313,15 +366,15 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
   async function deleteNode(area: WikiArea, node: WikiTreeNode) {
     const what = node.type === 'folder' ? `the folder "${node.path}" and everything in it` : `"${node.path}"`
     if (!confirm(`Move ${what} to the Recycle Bin?`)) return
-    const p = pageRef.current
-    if (p && isUnder(p, area, node.path)) setPage(null) // deleted: its text is not saved again
     try {
+      await writes.current // a save already on its way lands before the trash, not after
       await window.api.wikiTrash(area, node.path)
+      const p = pageRef.current
+      if (p && isUnder(p, area, node.path)) setPage(null) // deleted: its text is not saved again
       update((s) => removedPath(s, area, node.path))
       setStatus('Moved to the Recycle Bin.')
     } catch (e) {
-      setStatus((e as Error).message)
-      setReadAgain((n) => n + 1)
+      setStatus(reason(e)) // not deleted: the page and any unsaved text stay as they are
     }
     await reload()
   }
@@ -384,6 +437,11 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
 
   // DM: copy the shared and secret parts of notes to the Party Wiki and the players' private folders.
   async function publish(scope: 'all' | 'page') {
+    const p = pageRef.current
+    if (scope === 'page' && p?.dirty) {
+      await writeText(p, 'auto') // publishing reads the file, so the typed text goes there first
+      if (pageRef.current?.dirty) { setStatus('Save this page first (see above), then publish.'); return }
+    }
     try {
       const r = await window.api.wikiPublish(scope, open?.path)
       const secrets = Object.entries(r.secrets).map(([p, n]) => `${n} for ${p}`).join(', ')
@@ -398,8 +456,12 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     const start = el.selectionStart
     const end = el.selectionEnd
     if (start === end) { setStatus('Select some text in the editor first.'); return }
+    const before = pageRef.current
     const apply = (title: string, player: string) => {
-      const text = pageRef.current?.text ?? ''
+      const now = pageRef.current
+      // The selection belongs to the text as it was; if the page or its text changed meanwhile, do nothing.
+      if (!before || !now || keyOf(now) !== keyOf(before) || now.text !== before.text) { setStatus('The page changed; select the text again.'); return }
+      const text = now.text
       const selected = text.slice(start, end)
       const wrapped = kind === 'share' ? wrapAsShare(selected, title) : wrapAsSecret(selected, player, title)
       edit(text.slice(0, start) + wrapped + text.slice(end))
@@ -544,7 +606,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
         {role === 'dm' && <button className="small" onClick={() => publish('all')} title="Publish every note that has shared or secret parts (end of session)">Publish all</button>}
         <button className="small" disabled={!open} onClick={copyForWhatsApp} title="Copy the shared text so you can paste it into WhatsApp">Copy for WhatsApp</button>
         <button className="small" onClick={() => void reload()}>Refresh</button>
-        <span className="muted small wiki-status">{page?.dirty ? 'Unsaved…' : status}</span>
+        <span className="muted small wiki-status">{page?.dirty ? (page.failed ? `Not saved: ${page.failed}` : 'Unsaved…') : status}</span>
         {onPopOut && <button className="small" onClick={onPopOut} title="Open the wiki in its own window">Pop out</button>}
         <button className="small" onClick={onClose}>{onPopOut ? 'Back to the sheet' : 'Close window'}</button>
       </div>
@@ -587,7 +649,9 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
               {missing && !shown && <p className="wiki-missing">This page could not be read ({missing}). It may have been renamed or deleted outside the app, or its wiki folder is not chosen. Close the tab, or choose the folder.</p>}
               {shown?.conflict && (
                 <div className="conflict">
-                  <strong>This page was changed somewhere else while you had it open.</strong>
+                  <strong>{shown.conflict.restored
+                    ? 'This is your text from an earlier save that failed. The file on disk is unchanged; choose which to keep.'
+                    : 'This page was changed somewhere else while you had it open.'}</strong>
                   <div>
                     <button onClick={() => resolveConflict('theirs')}>Load their version</button>{' '}
                     <button onClick={() => resolveConflict('mine')}>Keep mine (overwrite)</button>{' '}

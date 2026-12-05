@@ -79,10 +79,13 @@ export function writePage(area: Area, relative: string, content: string, expecte
   return { ok: true, modified: atomicWrite(full, content) }
 }
 
-// "Name (my copy).md" next to the page, for when the other version should be kept.
+// "Name (my copy).md" next to the page, for when the other version should be kept. An existing copy or
+// page is never replaced: the next free name is used ("Name (my copy 2).md", ...).
 export function saveCopy(area: Area, relative: string, content: string): string {
   writable(area)
-  const copy = relative.replace(/\.md$/i, '') + ' (my copy).md'
+  const stem = relative.replace(/\.md$/i, '')
+  let copy = `${stem} (my copy).md`
+  for (let n = 2; existsSync(safePath(area, copy)); n += 1) copy = `${stem} (my copy ${n}).md`
   atomicWrite(safePath(area, copy), content)
   return copy
 }

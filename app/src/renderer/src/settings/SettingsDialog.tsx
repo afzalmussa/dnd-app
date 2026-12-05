@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import type { AppSettings, FolderKey } from '../../../shared/api'
 import { applyTheme, EDITABLE, loadTheme, THEMES, type ThemeChoice } from '../themes'
 import { PLAYER_EDITION } from '../edition'
+import { saveWikiNow } from '../wiki/WikiView'
 
 export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -13,6 +14,8 @@ export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; on
   useEffect(() => { void window.api.getSettings().then(setSettings) }, [])
 
   async function choose(which: FolderKey) {
+    // Unsaved wiki text is saved first, while it still goes to its own folder.
+    if (which === 'notesFolder' || which === 'partyWikiFolder' || which === 'privateFolder') await saveWikiNow()
     const next = await window.api.chooseFolder(which)
     if (next) { setSettings(next); onChanged() }
   }
@@ -24,7 +27,7 @@ export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; on
   const [musicName, setMusicName] = useState('')
   // Switching campaign changes every folder below, so the window is reloaded with the new campaign.
   async function campaignAction(run: () => Promise<AppSettings>) {
-    try { await run(); window.location.reload() } catch (e) { alert((e as Error).message) }
+    try { await saveWikiNow(); await run(); window.location.reload() } catch (e) { alert((e as Error).message) }
   }
   const [backupNote, setBackupNote] = useState('')
   async function backUp() {

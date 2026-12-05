@@ -844,6 +844,15 @@ test('leaving a page changed on disk while typing keeps both versions', async ()
   await wikiTabs(page).nth(1).click()
   await expect.poll(() => existsSync(join(root, 'notes', 'Barkeep (my copy).md')) && readFileSync(join(root, 'notes', 'Barkeep (my copy).md'), 'utf-8')).toBe('mine')
   expect(readFileSync(file, 'utf-8')).toBe('theirs')
+  // A second time: the first copy is kept and the new one gets the next free name.
+  await wikiTabs(page).first().click()
+  await expect(page.locator('.wiki-editor')).toHaveValue('theirs')
+  await page.locator('.wiki-editor').fill('mine again')
+  writeFileSync(file, 'theirs again')
+  await wikiTabs(page).nth(1).click()
+  await expect.poll(() => existsSync(join(root, 'notes', 'Barkeep (my copy 2).md')) && readFileSync(join(root, 'notes', 'Barkeep (my copy 2).md'), 'utf-8')).toBe('mine again')
+  expect(readFileSync(join(root, 'notes', 'Barkeep (my copy).md'), 'utf-8')).toBe('mine')
+  expect(readFileSync(file, 'utf-8')).toBe('theirs again')
   await app.close()
 })
 
@@ -921,4 +930,66 @@ test('a remembered page that is gone says so, and a damaged session opens an emp
   await expect(again.page.locator('.wiki')).toBeVisible()
   await expect(wikiTabs(again.page)).toHaveCount(0)
   await again.app.close()
+})
+
+test('text that cannot be saved when leaving a page is kept, and comes back when the page is opened again', async () => {
+  const { app, page, root } = await launch('dm', (r) => { seedWiki(r); mkdirSync(join(r, 'notes', 'Locked')); writeFileSync(join(r, 'notes', 'Locked', 'Page.md'), 'on disk') })
+  const locked = join(root, 'notes', 'Locked')
+  const user = process.env.USERNAME
+  await treePage(page, '▸ Locked').click()
+  await treePage(page, 'Page').click()
+  await treePage(page, 'Long').click({ modifiers: ['Control'] })
+  await wikiTabs(page).first().click()
+  await page.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  execSync(`icacls "${locked}" /deny "${user}:(AD,WD)"`) // nothing can be written in this folder now
+  try {
+    await page.locator('.wiki-editor').fill('kept')
+    await expect(page.locator('.wiki-status')).toContainText('Not saved: EPERM') // the autosave failure is shown
+    await wikiTabs(page).nth(1).click()
+    await expect(page.locator('.wiki-status')).toContainText('Could not save')
+  } finally {
+    execSync(`icacls "${locked}" /remove:d "${user}"`)
+  }
+  expect(readFileSync(join(locked, 'Page.md'), 'utf-8')).toBe('on disk')
+  await wikiTabs(page).first().click()
+  await expect(page.locator('.wiki-editor')).toHaveValue('kept')
+  await expect(page.locator('.conflict')).toBeVisible() // the file on disk is not overwritten without asking
+  await page.locator('.conflict').getByRole('button', { name: 'Keep mine (overwrite)' }).click()
+  await expect.poll(() => readFileSync(join(locked, 'Page.md'), 'utf-8')).toBe('kept')
+  await app.close()
+})
+
+test('unsaved wiki text stays in its own campaign when a new campaign is made', async () => {
+  const { app, page, root } = await launch('dm', seedWiki)
+  const file = join(root, 'notes', 'Barkeep.md')
+  const opened = app.waitForEvent('window')
+  await page.getByRole('button', { name: 'Pop out' }).click()
+  const popup = await opened
+  await popup.locator('.wiki-tree').getByRole('button', { name: 'Barkeep', exact: true }).click()
+  await popup.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  await popup.locator('.wiki-editor').fill('mine')
+  writeFileSync(file, 'theirs')
+  await expect(popup.locator('.conflict')).toBeVisible() // unsaved, and the file changed elsewhere
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByPlaceholder('Name', { exact: true }).fill('Second campaign')
+  await page.getByRole('button', { name: 'New campaign' }).click()
+  await page.waitForSelector('.campaign-select')
+  await expect.poll(() => existsSync(join(root, 'notes', 'Barkeep (my copy).md')) && readFileSync(join(root, 'notes', 'Barkeep (my copy).md'), 'utf-8')).toBe('mine')
+  expect(readFileSync(file, 'utf-8')).toBe('theirs')
+  const campaigns = join(root, 'userdata', 'campaigns')
+  const strays = existsSync(campaigns) ? readdirSync(campaigns, { recursive: true }).map(String).filter((f) => f.includes('Barkeep')) : []
+  expect(strays).toEqual([])
+  await app.close()
+})
+
+test('Publish this page publishes the text typed just before', async () => {
+  const { app, page, root } = await launch('dm', (r) => { seedWiki(r); writeFileSync(join(r, 'notes', 'Rumours.md'), `# Rumours${NL}${NL}> [!share] Rumours${NL}> old words${NL}`) })
+  await treePage(page, 'Rumours').click()
+  await page.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  await page.locator('.wiki-editor').fill(`# Rumours${NL}${NL}> [!share] Rumours${NL}> new words${NL}`)
+  await page.getByRole('button', { name: 'Publish this page' }).click()
+  const published = () => readdirSync(join(root, 'party'), { recursive: true }).map(String).filter((f) => f.endsWith('.md'))
+    .map((f) => readFileSync(join(root, 'party', f), 'utf-8')).join(NL)
+  await expect.poll(published).toContain('new words')
+  await app.close()
 })
