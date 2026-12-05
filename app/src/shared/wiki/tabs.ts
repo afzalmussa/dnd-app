@@ -17,10 +17,11 @@ export interface WikiSession {
   search: string
   searchIn: { area: Area; path: string } | null
   treeTop: number
+  sideTop: number // the right-hand panel
 }
 
 export function emptySession(): WikiSession {
-  return { tabs: [], active: 0, expanded: [], search: '', searchIn: null, treeTop: 0 }
+  return { tabs: [], active: 0, expanded: [], search: '', searchIn: null, treeTop: 0, sideTop: 0 }
 }
 
 const newTabFor = (area: Area, path: string): WikiTab => ({ area, path, editing: false, pageTop: 0, editTop: 0 })
@@ -52,7 +53,8 @@ export function readSession(raw: unknown): WikiSession {
     expanded: Array.isArray(s.expanded) ? s.expanded.filter((k): k is string => typeof k === 'string') : [],
     search: text(s.search),
     searchIn: isArea(within.area) && typeof within.path === 'string' ? { area: within.area, path: within.path } : null,
-    treeTop: offset(s.treeTop)
+    treeTop: offset(s.treeTop),
+    sideTop: offset(s.sideTop)
   }
 }
 

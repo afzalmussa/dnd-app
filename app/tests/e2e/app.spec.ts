@@ -993,3 +993,102 @@ test('Publish this page publishes the text typed just before', async () => {
   await expect.poll(published).toContain('new words')
   await app.close()
 })
+
+// Closing the app while the typed text needs a second step to be saved (the file changed on disk, so it
+// goes to a copy; or the write is refused): the window may be gone before that step, so the text is kept on
+// this PC at once, as the window starts to close, and dropped again once it is safely saved. In the main
+// window and the pop-out (whose page lives in the main window, so the main window's close is the one that counts).
+const unsavedEntry = (page: Page) => page.evaluate(() => localStorage.getItem(`wiki.unsaved:${window.api.campaignId}`) ?? '')
+const startClosing = (page: Page) => page.evaluate(() => {
+  window.dispatchEvent(new Event('beforeunload'))
+  return localStorage.getItem(`wiki.unsaved:${window.api.campaignId}`) ?? '' // before any reply from the main process
+})
+for (const popped of [false, true]) {
+  test(`text typed while its page changed on disk survives closing the app${popped ? ' (popped-out wiki)' : ''}`, async () => {
+    const { app, page, root } = await launch('dm', seedWiki)
+    const file = join(root, 'notes', 'Barkeep.md')
+    const copy = join(root, 'notes', 'Barkeep (my copy).md')
+    let wiki = page
+    if (popped) {
+      const opened = app.waitForEvent('window')
+      await page.getByRole('button', { name: 'Pop out' }).click()
+      wiki = await opened
+    }
+    await wiki.locator('.wiki-tree').getByRole('button', { name: 'Barkeep', exact: true }).click()
+    await wiki.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+    await wiki.locator('.wiki-editor').fill('mine')
+    writeFileSync(file, 'theirs')
+    await expect(wiki.locator('.conflict')).toBeVisible()
+    expect(await startClosing(page)).toContain('mine')
+    // The window did not close after all: the copy is made, and the kept text is dropped.
+    await expect.poll(() => existsSync(copy) && readFileSync(copy, 'utf-8')).toBe('mine')
+    await expect.poll(() => unsavedEntry(page)).not.toContain('mine')
+    expect(readFileSync(file, 'utf-8')).toBe('theirs')
+    // Text that came back from an earlier failed save, on screen and not yet chosen, is kept again too.
+    await page.evaluate(() => localStorage.setItem(`wiki.unsaved:${window.api.campaignId}`, JSON.stringify([{ area: 'notes', path: 'Long.md', text: 'came back' }])))
+    await wiki.locator('.wiki-tree').getByRole('button', { name: 'Long', exact: true }).click()
+    await wiki.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+    await expect(wiki.locator('.wiki-editor')).toHaveValue('came back')
+    await expect(wiki.locator('.conflict')).toBeVisible()
+    expect(await startClosing(page)).toContain('came back')
+    await app.close()
+    const again = await relaunch(root)
+    if (!(await again.page.locator('.wiki').isVisible())) await again.page.getByRole('button', { name: 'Wiki' }).click()
+    const longCopy = join(root, 'notes', 'Long (my copy).md')
+    if (!(existsSync(longCopy) && readFileSync(longCopy, 'utf-8') === 'came back')) {
+      await again.page.locator('.wiki-tree').getByRole('button', { name: 'Long', exact: true }).click()
+      await expect(again.page.locator('.wiki-editor')).toHaveValue('came back')
+    }
+    await again.app.close()
+  })
+}
+
+test('the search results and the right-hand panel keep their scroll across screens and restarts', async () => {
+  const { app, page, root } = await launch('dm', (r) => {
+    seedWiki(r)
+    for (let i = 1; i <= 60; i++) writeFileSync(join(r, 'notes', `Npc ${i}.md`), `# Npc ${i}${NL}${NL}Drinks at [[Barkeep]].`)
+  })
+  const tree = page.locator('.wiki-tree')
+  const side = page.locator('.wiki-side')
+  await treePage(page, 'Barkeep').click()
+  await expect(side).toContainText('Npc 60')
+  await page.getByPlaceholder('Search pages and text…').fill('Npc')
+  await expect(tree).toContainText('Npc 60')
+  await tree.hover()
+  await page.mouse.wheel(0, 600)
+  await side.hover()
+  await page.mouse.wheel(0, 600)
+  await expect.poll(() => tree.evaluate((el) => el.scrollTop)).toBeGreaterThan(200)
+  await expect.poll(() => side.evaluate((el) => el.scrollTop)).toBeGreaterThan(200)
+  await page.waitForTimeout(500) // scrolling settles and is stored
+  const treeTop = await tree.evaluate((el) => el.scrollTop)
+  const sideTop = await side.evaluate((el) => el.scrollTop)
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Wiki' }).click()
+  await expect.poll(() => tree.evaluate((el) => el.scrollTop)).toBeCloseTo(treeTop, -1)
+  await expect.poll(() => side.evaluate((el) => el.scrollTop)).toBeCloseTo(sideTop, -1)
+  await app.close()
+  const again = await relaunch(root)
+  await expect.poll(() => again.page.locator('.wiki-tree').evaluate((el) => el.scrollTop)).toBeCloseTo(treeTop, -1)
+  await expect.poll(() => again.page.locator('.wiki-side').evaluate((el) => el.scrollTop)).toBeCloseTo(sideTop, -1)
+  await again.app.close()
+})
+
+test('a page deleted just after typing is not written again by the autosave', async () => {
+  const { app, page, root } = await launch('dm', seedWiki)
+  const file = join(root, 'notes', 'Barkeep.md')
+  await treePage(page, 'Barkeep').click()
+  await page.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  // A slow Recycle Bin: the page is gone at once, but the answer comes after the autosave's second.
+  await app.evaluate(({ ipcMain, shell }, file) => {
+    ipcMain.removeHandler('wikiTrash')
+    ipcMain.handle('wikiTrash', async () => { await shell.trashItem(file); await new Promise((r) => setTimeout(r, 1500)) })
+  }, file)
+  await page.locator('.wiki-editor').fill('typed')
+  page.once('dialog', (d) => void d.accept())
+  await page.locator('.wiki-bar').getByRole('button', { name: 'Delete' }).click()
+  await expect(wikiTabs(page)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(existsSync(file)).toBe(false)
+  await app.close()
+})

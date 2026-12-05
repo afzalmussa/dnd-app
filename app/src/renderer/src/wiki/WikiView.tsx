@@ -50,6 +50,12 @@ function takeUnsaved(area: WikiArea, path: string): string | null {
   if (hit) try { localStorage.setItem(unsavedKey(), JSON.stringify(all.filter((u) => u !== hit))) } catch { /* shown anyway */ }
   return hit ? hit.text : null
 }
+// Once that text is safely saved (to its page or a copy), it is no longer kept.
+function dropUnsaved(p: Unsaved): void {
+  const all = readUnsaved()
+  const rest = all.filter((u) => !(keyOf(u) === keyOf(p) && u.text === p.text))
+  if (rest.length !== all.length) try { localStorage.setItem(unsavedKey(), JSON.stringify(rest)) } catch { /* comes back once, harmlessly */ }
+}
 const reason = (e: unknown): string => (e as Error).message.replace(/^Error invoking remote method '\w+': (Error: )?/, '')
 
 // Saves the wiki's unsaved text now, before the folders it writes to change (another campaign or folder).
@@ -66,13 +72,15 @@ const AREAS: { area: WikiArea; title: string; setting: 'notesFolder' | 'partyWik
   { area: 'private', title: 'From the DM (just for me)', setting: 'privateFolder' }
 ]
 
+const NO_TEXTS: Record<WikiArea, { path: string; text: string }[]> = { notes: [], party: [], private: [] } // not read yet
+
 function flatten(nodes: WikiTreeNode[]): string[] {
   return nodes.flatMap((n) => (n.type === 'file' ? [n.path] : flatten(n.children ?? [])))
 }
 
 export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?: () => void }) {
   const [trees, setTrees] = useState<Record<WikiArea, WikiTreeNode[] | null>>({ notes: null, party: null, private: null })
-  const [texts, setTexts] = useState<Record<WikiArea, { path: string; text: string }[]>>({ notes: [], party: [], private: [] })
+  const [texts, setTexts] = useState(NO_TEXTS)
   const [status, setStatus] = useState('')
   const [ask, setAsk] = useState<Ask | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; area: WikiArea; node: WikiTreeNode } | null>(null)
@@ -82,6 +90,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const treeRef = useRef<HTMLElement>(null)
+  const sideRef = useRef<HTMLElement>(null)
   // Key handlers go on the wiki's own document, which is the popped-out window's when it is popped out.
   const doc = (): Document => rootRef.current?.ownerDocument ?? document
   useEffect(() => {
@@ -165,19 +174,24 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
   // Saves a page's text. 'leave': the page is no longer shown, so if the file changed elsewhere meanwhile
   // the typed text is saved as a copy at once; otherwise the player is asked (the conflict box).
   // A leave that cannot be written at all goes to a copy, else is kept on this PC (keepUnsaved).
+  // A leave's text is also kept at once, and dropped when it is saved: when the app is closing, the window
+  // may be gone before the write (or the copy after it) is done, and then the text comes back next time.
   function writeText(p: Page, how: 'auto' | 'leave' | 'overwrite'): Promise<void> {
     const key = keyOf(p)
+    if (how === 'leave') keepUnsaved(p)
     const shownNow = (): Page | null => (pageRef.current && keyOf(pageRef.current) === key ? pageRef.current : null)
     const job = writes.current.then(async () => {
       try {
         const r = await window.api.wikiWrite(p.area, p.path, p.text, mtimes.current.get(key) ?? null, how === 'overwrite')
         const now = shownNow()
         if (r.ok) {
+          dropUnsaved(p)
           mtimes.current.set(key, r.modified)
           if (now && now.text === p.text) setPage({ ...now, dirty: false, conflict: null, failed: undefined })
           setStatus('Saved')
         } else if (how === 'leave') {
           const copy = await window.api.wikiSaveCopy(p.area, p.path, p.text)
+          dropUnsaved(p)
           setStatus(`${p.path} was changed elsewhere, so your version was saved as ${copy}`)
         } else if (now) {
           setPage({ ...now, conflict: { theirs: r.theirs, modified: r.modified } })
@@ -188,6 +202,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
         if (how !== 'leave') { if (now) setPage({ ...now, failed: why }); else setStatus(why); return }
         try {
           const copy = await window.api.wikiSaveCopy(p.area, p.path, p.text)
+          dropUnsaved(p)
           setStatus(`Could not save ${p.path} (${why}), so your version was saved as ${copy}`)
         } catch {
           setStatus(keepUnsaved(p)
@@ -213,7 +228,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     const { area, path } = open
     // After any queued save, so coming straight back to a page reads the text just saved.
     writes.current.then(() => window.api.wikiRead(area, path)).then((p) => {
-      if (!current) return
+      if (!current || (pageRef.current && keyOf(pageRef.current) === keyOf(open))) return // put back meanwhile (a failed delete)
       const kept = takeUnsaved(area, path)
       if (kept !== null && kept !== p.content) {
         // Text kept from a failed save: shown unsaved, and the player chooses (nothing is overwritten unasked).
@@ -366,15 +381,20 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
   async function deleteNode(area: WikiArea, node: WikiTreeNode) {
     const what = node.type === 'folder' ? `the folder "${node.path}" and everything in it` : `"${node.path}"`
     if (!confirm(`Move ${what} to the Recycle Bin?`)) return
+    // The shown page inside is put aside, so no autosave or leave can write it again while it is trashed.
+    const p = pageRef.current && isUnder(pageRef.current, area, node.path) ? pageRef.current : null
+    if (p) setPage(null)
     try {
       await writes.current // a save already on its way lands before the trash, not after
       await window.api.wikiTrash(area, node.path)
-      const p = pageRef.current
-      if (p && isUnder(p, area, node.path)) setPage(null) // deleted: its text is not saved again
       update((s) => removedPath(s, area, node.path))
       setStatus('Moved to the Recycle Bin.')
     } catch (e) {
-      setStatus(reason(e)) // not deleted: the page and any unsaved text stay as they are
+      setStatus(reason(e)) // not deleted: the page and any unsaved text come back as they were
+      const t = sessionRef.current.tabs[sessionRef.current.active]
+      const now = pageRef.current
+      if (p && t && keyOf(t) === keyOf(p) && (!now || (keyOf(now) === keyOf(p) && !now.dirty))) setPage(p)
+      else if (p?.dirty) void writeText(p, 'leave') // another page is shown by now
     }
     await reload()
   }
@@ -535,13 +555,16 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     if (!restoring.current) remember((s) => setTab(s, { [field]: top }))
   }
 
-  // The tree's scroll comes back once the folders are listed.
+  // The tree's scroll comes back once the folders are listed (search results: once the texts are read).
+  // The right-hand panel's comes back once the page and the texts it links from are there.
   const treeRestored = useRef(false)
+  const sideRestored = useRef(false)
   useEffect(() => {
-    if (treeRestored.current || !treeRef.current || (!trees.notes && !trees.party && !trees.private)) return
-    treeRestored.current = true
-    treeRef.current.scrollTop = sessionRef.current.treeTop
-  }, [trees])
+    const s = sessionRef.current
+    const ready = s.search.trim() || s.searchIn ? texts !== NO_TEXTS : !!(trees.notes || trees.party || trees.private)
+    if (!treeRestored.current && treeRef.current && ready) { treeRestored.current = true; treeRef.current.scrollTop = s.treeTop }
+    if (!sideRestored.current && sideRef.current && shown && texts !== NO_TEXTS) { sideRestored.current = true; sideRef.current.scrollTop = s.sideTop }
+  }, [trees, texts, shown !== null])
 
   // Ctrl+W closes the tab (not the window), Ctrl+Tab and Ctrl+Shift+Tab switch tabs.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -563,12 +586,13 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
     ? backlinks(open.path, texts[open.area], pagesByArea[open.area])
     : []
 
-  const results = search.trim() || searchIn
+  // Not on every keystroke in the editor: lowercasing every page's text is slow in a big wiki.
+  const results = useMemo(() => search.trim() || searchIn
     ? AREAS.flatMap(({ area }) => texts[area]
         .filter((p) => !searchIn || (area === searchIn.area && p.path.startsWith(`${searchIn.path}/`)))
         .filter((p) => !search.trim() || p.path.toLowerCase().includes(search.toLowerCase()) || p.text.toLowerCase().includes(search.toLowerCase()))
         .map((p) => ({ area, path: p.path })))
-    : []
+    : [], [texts, search, searchIn])
 
   function renderNodes(area: WikiArea, nodes: WikiTreeNode[], depth = 0): React.ReactNode {
     return nodes.map((n) => {
@@ -668,7 +692,7 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
             </>
           )}
         </main>
-        <aside className="wiki-side">
+        <aside className="wiki-side" ref={sideRef} onScroll={(e) => { const top = e.currentTarget.scrollTop; remember((s) => ({ ...s, sideTop: top })) }}>
           {open && shown && (
             <>
               <div className="small-label">Properties</div>

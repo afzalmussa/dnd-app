@@ -112,14 +112,14 @@ describe('readSession', () => {
     for (const raw of [null, undefined, 5, 'x', [], { tabs: 'x' }]) expect(readSession(raw)).toEqual(emptySession())
   })
   it('reads back what was saved', () => {
-    const s: WikiSession = { ...three(), expanded: ['notes:a'], search: 'inn', searchIn: { area: 'party', path: 'a' }, treeTop: 12 }
+    const s: WikiSession = { ...three(), expanded: ['notes:a'], search: 'inn', searchIn: { area: 'party', path: 'a' }, treeTop: 12, sideTop: 7 }
     expect(readSession(JSON.parse(JSON.stringify(s)))).toEqual(s)
   })
   it('repairs bad parts and clamps active', () => {
     const empty = { area: 'notes', path: '', editing: false, pageTop: 0, editTop: 0 }
     const s = readSession({
       tabs: [{ area: 'party' }, null, { area: 'bogus', path: 'a.md', pageTop: -3 }], active: 99,
-      expanded: ['k', 3], search: 4, searchIn: { area: 'notes' }, treeTop: 'x'
+      expanded: ['k', 3], search: 4, searchIn: { area: 'notes' }, treeTop: 'x', sideTop: -1
     })
     expect(s).toEqual({ ...emptySession(), tabs: [{ ...empty, area: 'party' }, empty, empty], active: 2, expanded: ['k'] })
     expect(readSession({ tabs: [{}], active: -1 }).active).toBe(0)
