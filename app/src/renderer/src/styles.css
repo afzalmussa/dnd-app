@@ -454,6 +454,17 @@ strong.low { color: #ff4d4d; }
 .story { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(18rem, 1fr); gap: 1rem; align-items: start; }
 .story-entry { display: flex; flex-direction: column; gap: 0.6rem; }
 .screen-tab .handout-preview { max-width: 20rem; max-height: 12rem; object-fit: contain; align-self: flex-start; }
+.maps-tab { display: grid; grid-template-columns: minmax(11rem, 14rem) minmax(20rem, 1fr); gap: 1rem; align-items: start; }
+.maps-list { display: flex; flex-direction: column; gap: 0.4rem; }
+.maps-main { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.map-stage { position: relative; height: 60vh; min-height: 22rem; overflow: hidden; background: #111; border: 1px solid var(--line); border-radius: 6px; user-select: none; }
+.map-zoom { position: absolute; inset: 0; transform-origin: 0 0; }
+.map-panel { display: flex; flex-direction: column; gap: 0.5rem; }
+.map-panel h4 { margin: 0; }
+.map-panel .num-input { width: 5rem; }
+.swatch { display: inline-block; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 2px solid transparent; padding: 0; vertical-align: middle; }
+.swatch.on { border-color: var(--text, #fff); outline: 2px solid #000; }
+.swatches { display: inline-flex; gap: 0.3rem; align-items: center; }
 .party-tab .box { display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
 .party-tab h4 { margin: 0.4rem 0 0.2rem; }
 .party-text { margin: 0; white-space: pre-wrap; }

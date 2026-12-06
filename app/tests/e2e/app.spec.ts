@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 
 // A WAV file of silence, so the music player has something it can really play.
 function silence(seconds: number): Buffer {
@@ -567,6 +568,178 @@ test('a handout picture is copied into the app\'s folder and a bad file is refus
   // The screen page cannot reach anything but a stored picture.
   const status = await screen.evaluate(() => fetch('map-image://img/..%2Fsettings.json').then((r) => r.status, () => 'failed'))
   expect(status).not.toBe(200)
+  await app.close()
+})
+
+// Battle map helpers: a test-made PNG, the Maps sub-tab, and the pixel under a grid cell.
+function crc32(buf: Buffer): number {
+  let c = ~0
+  for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)) }
+  return ~c >>> 0
+}
+// A one-bit greyscale PNG of one flat colour; all-zero rows deflate to almost nothing.
+function bigPng(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length, 0)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  head.set([1, 0, 0, 0, 0], 8) // 1 bit, greyscale
+  const raw = Buffer.alloc((Math.ceil(width / 8) + 1) * height)
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+const pickFile = (app: ElectronApplication, file: string) => app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as never }, file)
+const mapRogue = { schemaVersion: 1, id: 'e2emaprogue', name: 'Test Rogue', manualValues: { classes: [{ name: 'Rogue', subclass: '', level: 2, hitDie: 8 }], maxHp: 15 } }
+const seedRogue = (r: string) => writeFileSync(join(r, 'characters', 'test-rogue-e2emap.json'), JSON.stringify(mapRogue))
+async function openMaps(page: Page) {
+  if (!(await page.locator('.encounters').isVisible())) await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Maps', exact: true }).click()
+}
+async function newMap(app: ElectronApplication, page: Page, root: string, name: string) {
+  const file = join(root, 'cellar.png')
+  writeFileSync(file, Buffer.from(await app.evaluate(({ nativeImage }) => [...nativeImage.createFromBitmap(Buffer.alloc(1000 * 600 * 4, 90), { width: 1000, height: 600 }).toPNG()])))
+  await pickFile(app, file)
+  await openMaps(page)
+  await page.getByRole('button', { name: 'New map…' }).click()
+  await page.getByLabel('Map name').fill(name)
+  await page.getByLabel('Map name').press('Enter')
+  await expect(page.locator('.maps-list .link-row', { hasText: name })).toBeVisible()
+}
+// The screen pixel at the middle of a cell of the 1000 x 600 map with 20 px cells (or another size).
+async function cellAt(page: Page, col: number, row: number, size = 20) {
+  const box = (await page.locator('.map-overlay').boundingBox())!
+  return { x: box.x + ((col + 0.5) * size * box.width) / 1000, y: box.y + ((row + 0.5) * size * box.height) / 600 }
+}
+async function dragCells(page: Page, from: [number, number], to: [number, number], size = 20) {
+  const a = await cellAt(page, ...from, size)
+  const b = await cellAt(page, ...to, size)
+  await page.mouse.move(a.x, a.y)
+  await page.mouse.down()
+  await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 3 })
+  await page.mouse.move(b.x, b.y, { steps: 3 })
+  await page.mouse.up()
+}
+const prepOf = (root: string) => JSON.parse(readFileSync(join(root, 'userdata', 'dm-prep', 'main.json'), 'utf-8'))
+
+test('the DM makes a battle map, reveals part and shows it with tokens', async () => {
+  const { app, page, root } = await launch('dm', seedRogue)
+  await newMap(app, page, root, 'Test cellar')
+  await expect(page.getByLabel('Cell size')).toHaveValue('20')
+  await expect(page.locator('.grid-count')).toHaveText('50 × 30 cells')
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Add party' }).click()
+    await expect(page.locator('.token-list .link-row', { hasText: 'Test Rogue' })).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await page.getByRole('button', { name: 'Add token' }).click()
+  await page.getByLabel('Label', { exact: true }).fill('Test crate')
+  await page.getByLabel('Hidden').check() // leaves the label box, so it is saved
+  await expect(page.locator('.token-list .link-row', { hasText: 'Test crate' })).toContainText('hidden')
+  await expect(page.locator('.map-hidden-token')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click()
+  await dragCells(page, [0, 0], [0, 0])
+
+  const screen = await openScreen(app, page)
+  await page.getByRole('button', { name: 'Maps', exact: true }).click()
+  await page.getByRole('button', { name: 'Show on screen' }).click()
+  await expect(screen.locator('.map-token')).toHaveCount(1)
+  await expect(screen.locator('.map-token')).toHaveText('Test Rogue')
+  const html = await screen.content()
+  expect(html).not.toContain('Test crate')
+  expect(html).not.toContain('Test cellar')
+  const saved = prepOf(root).maps[0]
+  expect(saved.tokens.find((t: { label: string }) => t.label === 'Test Rogue').owner).toBe('e2emaprogue')
+  await page.screenshot({ path: 'test-results/battle-map.png' })
+  await app.close()
+})
+
+test('map edits survive switching screens and a restart', async () => {
+  const { app, page, root } = await launch('dm', seedRogue)
+  await newMap(app, page, root, 'Test cellar')
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Add party' }).click()
+    await expect(page.locator('.map-token', { hasText: 'Test Rogue' })).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await page.getByRole('button', { name: 'Reveal all' }).click()
+  await dragCells(page, [0, 0], [2, 0]) // Move is the tool; the Rogue goes two cells right
+  await page.getByRole('button', { name: 'Wiki' }).click()
+  await page.getByRole('button', { name: 'Encounters' }).click() // the sub-tab is remembered
+  await expect(page.locator('.maps-tab')).toBeVisible()
+  await expect(page.locator('.map-token', { hasText: 'Test Rogue' })).toHaveCSS('left', '40px')
+  await page.getByRole('button', { name: 'Hide all' }).click()
+  await app.close() // at once: the change must already be on disk
+  const saved = prepOf(root).maps[0]
+  expect(saved.fog.cells).toBe('')
+  expect(saved.tokens[0]).toMatchObject({ label: 'Test Rogue', col: 2, row: 0 })
+  const again = await relaunch(root)
+  await expect(again.page.locator('.maps-tab')).toBeVisible() // the app reopens on Encounters, and on Maps
+  await expect(again.page.locator('.maps-tab')).toBeVisible()
+  await expect(again.page.locator('.map-token', { hasText: 'Test Rogue' })).toHaveCSS('left', '40px')
+  await again.page.screenshot({ path: 'test-results/battle-map-restart.png' })
+  expect(prepOf(root).maps[0].fog.cells).toBe('')
+  await again.app.close()
+})
+
+test('a large map does not freeze the app', async () => {
+  const { app, page, root } = await launch('dm')
+  const big = join(root, 'big.png')
+  writeFileSync(big, bigPng(9000, 5000))
+  const wide = join(root, 'wide.png')
+  writeFileSync(wide, bigPng(10001, 10))
+  await openMaps(page)
+  await page.evaluate(() => {
+    const w = window as unknown as { longest: number }
+    w.longest = 0
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) w.longest = Math.max(w.longest, e.duration) }).observe({ type: 'longtask', buffered: true })
+  })
+  await pickFile(app, big)
+  await page.getByRole('button', { name: 'New map…' }).click()
+  await page.getByLabel('Map name').fill('Test huge')
+  await page.getByLabel('Map name').press('Enter')
+  const img = page.locator('.map-layers img')
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), { timeout: 30000 }).toBe(9000)
+  expect(await page.evaluate(() => (window as unknown as { longest: number }).longest)).toBeLessThan(1000)
+  await pickFile(app, wide)
+  await page.getByRole('button', { name: 'New map…' }).click()
+  await expect(page.getByRole('alert')).toContainText('wider or taller than 10,000 pixels')
+  await expect(page.getByLabel('Map name')).toHaveCount(0)
+  await app.close()
+})
+
+test('changing the grid asks before clearing the fog', async () => {
+  const { app, page, root } = await launch('dm')
+  await newMap(app, page, root, 'Test cellar')
+  await page.getByRole('button', { name: 'Reveal', exact: true }).click()
+  await dragCells(page, [2, 2], [5, 4])
+  await expect.poll(() => prepOf(root).maps?.[0]?.fog.cells).not.toBe('')
+  const before = prepOf(root).maps[0].fog.cells
+  const asked: string[] = []
+  page.once('dialog', (d) => { asked.push(d.message()); void d.accept() })
+  await page.getByLabel('Cell size').fill('25')
+  await page.getByLabel('Cell size').press('Enter')
+  expect(asked).toEqual(['Changing the grid clears the fog. Go on?'])
+  await expect.poll(() => prepOf(root).maps[0].grid.size).toBe(25)
+  expect(prepOf(root).maps[0].fog.cells).toBe('')
+  // Saying no leaves the grid and the fog as they were.
+  await dragCells(page, [1, 1], [3, 2], 25)
+  await expect.poll(() => prepOf(root).maps[0].fog.cells).not.toBe('')
+  const kept = prepOf(root).maps[0].fog.cells
+  expect(kept).not.toBe(before)
+  page.once('dialog', (d) => void d.dismiss())
+  await page.getByLabel('Cell size').fill('30')
+  await page.getByLabel('Cell size').press('Enter')
+  await expect(page.getByLabel('Cell size')).toHaveValue('25')
+  expect(prepOf(root).maps[0].grid.size).toBe(25)
+  expect(prepOf(root).maps[0].fog.cells).toBe(kept)
+  // A size that is refused says why and changes nothing.
+  await page.getByLabel('Cell size').fill('4')
+  await page.getByLabel('Cell size').press('Enter')
+  await expect(page.getByRole('alert')).toContainText('from 8 to 1000')
   await app.close()
 })
 

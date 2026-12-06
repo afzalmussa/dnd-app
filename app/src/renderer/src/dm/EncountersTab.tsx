@@ -17,6 +17,7 @@ import { NameDialog, NumberInput } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
 import { PreparedTab } from './PreparedTab'
 import { LiveTab } from './LiveTab'
+import { MapsTab } from './MapsTab'
 import { useDmPrep } from './prepStore'
 import { SceneEditor } from './SceneEditor'
 import { ScreenTab } from './ScreenTab'
@@ -24,7 +25,7 @@ import { startScene } from './startScene'
 import { StoryTab } from './StoryTab'
 import { TablesTab } from './TablesTab'
 
-const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables', live: 'Live table', story: 'Story', screen: 'Player screen' }
+const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables', live: 'Live table', story: 'Story', maps: 'Maps', screen: 'Player screen' }
 
 const SECTION_TITLES: Record<string, string> = { traits: 'Trait', actions: 'Action', bonusActions: 'Bonus action', reactions: 'Reaction', legendaryActions: 'Legendary' }
 const SECTION_ORDER = ['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions']
@@ -305,6 +306,7 @@ export function EncountersTab({ onShowWiki }: { onShowWiki: () => void }) {
       {shown === 'tables' && <TablesTab prep={prep} change={change} loaded={loaded} />}
       {shown === 'live' && <LiveTab />}
       {shown === 'story' && <StoryTab prep={prep} change={change} loaded={loaded} />}
+      {shown === 'maps' && <MapsTab state={state} party={party} />}
       {shown === 'screen' && <ScreenTab />}
       {naming && <NameDialog title="Save fight" label="Fight name" onSave={save} onClose={() => setNaming(false)} />}
       {shown === 'fight' && <>
