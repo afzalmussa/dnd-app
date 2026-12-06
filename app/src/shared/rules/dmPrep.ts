@@ -1,6 +1,7 @@
-// What the DM prepares before a session: saved fights, random tables and scenes.
+// What the DM prepares before a session: saved fights, random tables, scenes, quests and NPCs.
 // readPrep takes whatever is in the file and keeps every entry the app can use.
 
+import type { QuestStatus } from '../live/protocol'
 import type { Combatant, MonsterStats } from './encounter'
 
 export interface SavedEncounter { id: string; name: string; enemies: Combatant[] }
@@ -13,7 +14,11 @@ export interface Scene {
   loops: { id: string; name: string; url: string }[]
   encounterId: string | null
 }
-export interface DmPrep { encounters: SavedEncounter[]; tables: RandomTable[]; scenes: Scene[] }
+// `text` is what the players know once `revealed`; `dmNotes` never leaves this PC.
+export interface Quest { id: string; title: string; status: QuestStatus; revealed: boolean; text: string; dmNotes: string }
+export interface Npc { id: string; name: string; revealed: boolean; text: string; dmNotes: string }
+// quests and npcs are missing from older files, and stay missing until used.
+export interface DmPrep { encounters: SavedEncounter[]; tables: RandomTable[]; scenes: Scene[]; quests?: Quest[]; npcs?: Npc[] }
 
 export const emptyPrep = (): DmPrep => ({ encounters: [], tables: [], scenes: [] })
 
@@ -29,6 +34,8 @@ const isScene = (v: unknown) => has(v, 'string', 'id', 'name') &&
   (v.page === null || (has(v.page, 'string', 'path') && (v.page.area === 'notes' || v.page.area === 'party'))) &&
   (v.music === null || isLink(v.music)) && Array.isArray(v.loops) && v.loops.every(isLink) &&
   (v.encounterId === null || typeof v.encounterId === 'string')
+const isStory = (v: unknown, name: 'title' | 'name') => has(v, 'string', 'id', name, 'text', 'dmNotes') && typeof v.revealed === 'boolean'
+const isQuest = (v: unknown) => isStory(v, 'title') && ['active', 'done', 'failed'].includes((v as Raw).status as string)
 
 // Entries are passed through as they are, so fields added by a later version survive.
 export function readPrep(raw: unknown): DmPrep {
@@ -38,7 +45,9 @@ export function readPrep(raw: unknown): DmPrep {
     encounters: list<SavedEncounter>(r.encounters, (e) => has(e, 'string', 'id', 'name') && Array.isArray(e.enemies))
       .map((e) => ({ ...e, enemies: list<Combatant>(e.enemies, isCombatant) })),
     tables: list<RandomTable>(r.tables, (t) => has(t, 'string', 'id', 'name', 'text')),
-    scenes: list<Scene>(r.scenes, isScene)
+    scenes: list<Scene>(r.scenes, isScene),
+    ...('quests' in r ? { quests: list<Quest>(r.quests, isQuest) } : {}),
+    ...('npcs' in r ? { npcs: list<Npc>(r.npcs, (n) => isStory(n, 'name')) } : {})
   }
 }
 

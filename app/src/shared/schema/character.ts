@@ -73,6 +73,8 @@ export interface CharacterFile {
     modifiers: Modifier[]
   }
   notes: Record<string, string>
+  // Ids of gifts from the live table already on this sheet, newest last. Missing on older files.
+  liveGifts?: string[]
 }
 
 // Any number set here is used instead of the calculated value. In Milestone 1

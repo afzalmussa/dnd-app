@@ -27,6 +27,19 @@ describe('reading DM prep', () => {
     expect(p).toEqual(good)
   })
 
+  it('adds no story lists to a prep file that has none', () => {
+    const old = { encounters: [], tables: [], scenes: [] }
+    expect(readPrep(old)).toStrictEqual(old)
+  })
+
+  it('reads quests and NPCs, dropping bad ones', () => {
+    const quest = { id: 'q', title: 'Mend the weir', status: 'active', revealed: false, text: '', dmNotes: '' }
+    const npc = { id: 'n', name: 'Old Tam', revealed: true, text: '', dmNotes: '' }
+    const p = readPrep({ quests: [quest, { ...quest, id: 'r', status: 'x' }, null], npcs: [{ ...npc, revealed: 'yes' }, npc] })
+    expect(p.quests).toEqual([quest])
+    expect(p.npcs).toEqual([npc])
+  })
+
   it('keeps the lair mark on saved enemies', () => {
     const lair = { ...good, encounters: [{ ...fight, enemies: [{ ...fight.enemies[0], inLair: true }] }] }
     expect(readPrep(lair).encounters[0].enemies[0].inLair).toBe(true)
