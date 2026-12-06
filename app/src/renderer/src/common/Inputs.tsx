@@ -36,6 +36,24 @@ export function NumberInput(props: {
   )
 }
 
+// Asks for a name; Electron has no window.prompt.
+export function NameDialog({ title, label, initial = '', onSave, onClose }: { title: string; label: string; initial?: string; onSave: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState(initial)
+  return (
+    <div className="modal-backdrop">
+      <form className="modal levelup ask" role="dialog" aria-label={title} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
+        onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim()) }}>
+        <h3>{title}</h3>
+        <input autoFocus type="text" className="text-input" aria-label={label} placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <footer>
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button type="submit" className="primary" disabled={!name.trim()}>Save</button>
+        </footer>
+      </form>
+    </div>
+  )
+}
+
 export function TextInput(props: {
   value: string
   onChange: (value: string) => void

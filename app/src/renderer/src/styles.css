@@ -372,6 +372,10 @@ label:has(> input[type='radio']), label:has(> input[type='checkbox']) { flex-dir
 .prepared-list { list-style: none; margin: 0; padding: 0; }
 .prepared-list li { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 .prepared-list .actions { margin-left: auto; display: flex; gap: 0.4rem; }
+.random-tables { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(16rem, 1fr) minmax(18rem, 1.2fr); gap: 1rem; align-items: start; }
+.table-list { display: flex; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
+.table-text textarea { display: block; margin-top: 0.4rem; }
+.rows-scroll { max-height: 65vh; overflow-y: auto; overflow-wrap: anywhere; margin-top: 0.4rem; }
 .encounters-bar { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.6rem; }
 .encounter-table { width: 100%; border-collapse: collapse; }
 .encounter-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; color: var(--muted); padding: 0.2rem 0.4rem; }

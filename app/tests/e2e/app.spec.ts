@@ -128,6 +128,62 @@ test('a fight saved before the session is loaded later', async () => {
   await again.app.close()
 })
 
+test('a random table is typed, looked up by the number rolled, and kept', async () => {
+  const { app, page, root } = await launch('dm')
+  page.on('dialog', (d) => void d.accept())
+  const prep = join(root, 'userdata', 'dm-prep', 'main.json')
+  const tables = () => JSON.parse(readFileSync(prep, 'utf-8')).tables as { name: string; text: string }[]
+  const text = page.getByLabel('Table text')
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: 'New table…' }).click()
+    await page.getByLabel('Table name').fill(name)
+    await page.getByLabel('Table name').press('Enter')
+    await expect(page.locator('.table-text strong')).toHaveText(name)
+  }
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Tables', exact: true }).click()
+  await add('Road')
+  await text.fill('Clear sky\nCold drizzle\nThick fog')
+  await page.getByLabel('Rolled:').fill('2')
+  const hit = page.locator('.table-rows tr.current')
+  await expect(hit).toContainText('Cold drizzle')
+  await page.getByLabel('Rolled:').fill('13')
+  await expect(page.locator('.table-rows')).toContainText('No row for 13')
+  await page.getByLabel('Rolled:').fill('2')
+  await hit.getByRole('button', { name: 'Set as weather' }).click()
+  const campaign = join(root, 'characters', 'campaign.json')
+  await expect.poll(() => existsSync(campaign) && JSON.parse(readFileSync(campaign, 'utf-8')).weather).toBe('Cold drizzle')
+  await page.screenshot({ path: 'test-results/tables.png' })
+
+  // Text still waiting to be saved survives switching table, sub-tab and screen.
+  await add('Loot')
+  await text.fill('Buttons')
+  await page.locator('.table-list').getByRole('button', { name: 'Road' }).click()
+  await expect.poll(() => tables()[1].text).toBe('Buttons')
+  await text.fill('Clear sky\nCold drizzle')
+  await page.getByRole('button', { name: 'Fight', exact: true }).click()
+  await page.getByRole('button', { name: 'Tables', exact: true }).click()
+  await expect(text).toHaveValue('Clear sky\nCold drizzle')
+  await text.fill('Clear sky')
+  await page.getByRole('button', { name: 'Wiki' }).click()
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await expect(text).toHaveValue('Clear sky')
+  await page.locator('.table-list').getByRole('button', { name: 'Loot' }).click()
+  await page.getByRole('button', { name: 'Rename…' }).click()
+  await page.getByLabel('Table name').fill('Pockets')
+  await page.getByLabel('Table name').press('Enter')
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(page.locator('.table-list')).not.toContainText('Pockets')
+
+  // And closing the app straight after typing, with the box still focused.
+  await text.fill('Clear sky\nCold drizzle\nThick fog\nHail')
+  await app.close()
+  expect(tables().map((t) => [t.name, t.text])).toEqual([['Road', 'Clear sky\nCold drizzle\nThick fog\nHail']])
+  const again = await relaunch(root)
+  await expect(again.page.getByLabel('Table text')).toHaveValue(/Hail$/) // the DM reopens on Tables
+  await again.app.close()
+})
+
 test('legendary and recharge abilities are tracked through the turns', async () => {
   const zapper = {
     id: 'monster.test-zapper.user', name: 'Test Zapper', size: 'Large', creatureType: 'Construct', ac: 14, hp: { average: 30, dice: '4d10' }, cr: '3', xp: 700,

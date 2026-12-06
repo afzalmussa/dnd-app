@@ -11,10 +11,11 @@ import {
 } from '../../../shared/rules/encounter'
 import { hasLair, markSpent, monsterUses, recharge, returnUse, rollsToRecharge, setInLair, spendUse } from '../../../shared/rules/monsterUses'
 import type { PartyMember } from '../../../shared/rules/party'
-import { NumberInput } from '../common/Inputs'
+import { NameDialog, NumberInput } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
 import { PreparedTab } from './PreparedTab'
 import { useDmPrep } from './prepStore'
+import { TablesTab } from './TablesTab'
 
 const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables' }
 
@@ -155,24 +156,6 @@ function Difficulty({ table, levels, missing, enemyXp }: { table: EncounterXpTab
   )
 }
 
-// Electron has no window.prompt, so the name is asked for here.
-function SaveFightDialog({ onSave, onClose }: { onSave: (name: string) => void; onClose: () => void }) {
-  const [name, setName] = useState('')
-  return (
-    <div className="modal-backdrop">
-      <form className="modal levelup ask" role="dialog" aria-label="Save fight" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
-        onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim()) }}>
-        <h3>Save fight</h3>
-        <input autoFocus type="text" className="text-input" aria-label="Fight name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <footer>
-          <button type="button" onClick={onClose}>Cancel</button>
-          <button type="submit" className="primary" disabled={!name.trim()}>Save</button>
-        </footer>
-      </form>
-    </div>
-  )
-}
-
 export function EncountersTab() {
   const [monsters, setMonsters] = useState<MonsterStats[]>([])
   const [party, setParty] = useState<PartyMember[]>([])
@@ -294,8 +277,8 @@ export function EncountersTab() {
       {shown === 'prepared' && <PreparedTab prep={prep} monsters={byId} rating={rating}
         onLoad={(s) => { if (!hasEnemies || confirm(`Replace the enemies in the current fight with "${s.name}"?`)) { setState(loadFight(state, s)); setView('fight') } }}
         onDelete={(s) => { if (confirm(`Delete the saved fight "${s.name}"?`)) void change((p) => ({ ...p, encounters: p.encounters.filter((x) => x.id !== s.id) })) }} />}
-      {shown === 'tables' && <p className="muted small">No tables yet.</p>}
-      {naming && <SaveFightDialog onSave={save} onClose={() => setNaming(false)} />}
+      {shown === 'tables' && <TablesTab prep={prep} change={change} loaded={loaded} />}
+      {naming && <NameDialog title="Save fight" label="Fight name" onSave={save} onClose={() => setNaming(false)} />}
       {shown === 'fight' && <>
       <div className="encounters-bar">
         <strong>Round {state.round}</strong>
