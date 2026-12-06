@@ -730,6 +730,53 @@ test('map edits survive switching screens and a restart', async () => {
   await again.app.close()
 })
 
+test('world map pins open wiki pages and only revealed pins reach the screen', async () => {
+  const { app, page, root } = await launch('dm', (r) => { mkdirSync(join(r, 'notes', 'Places'), { recursive: true }); writeFileSync(join(r, 'notes', 'Places', 'Test Harbour.md'), '# Test Harbour') })
+  await newMap(app, page, root, 'Test world')
+  await page.getByLabel('Fog', { exact: true }).click() // saved a moment later, so uncheck() would complain
+  await page.getByLabel('Show grid').click()
+  await expect(page.getByLabel('Fog', { exact: true })).not.toBeChecked()
+  await expect(page.getByLabel('Show grid')).not.toBeChecked()
+  await page.getByRole('button', { name: 'Pin', exact: true }).click()
+  const at = async (fx: number, fy: number) => {
+    const box = (await page.locator('.map-overlay').boundingBox())!
+    await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy)
+  }
+  await at(0.3, 0.5)
+  await page.getByLabel('Label', { exact: true }).fill('Test Harbour')
+  await page.getByLabel('Page').selectOption('notes/Places/Test Harbour.md')
+  await page.getByLabel('Revealed').click()
+  await at(0.7, 0.5)
+  await page.getByLabel('Label', { exact: true }).fill('SECRET-SENTINEL')
+  await page.getByLabel('Label', { exact: true }).blur()
+  await expect.poll(() => prepOf(root).maps[0].pins.map((p: { label: string }) => p.label)).toEqual(['Test Harbour', 'SECRET-SENTINEL'])
+  expect(prepOf(root).maps[0].pins.map((p: { revealed: boolean }) => p.revealed)).toEqual([true, false])
+  const screen = await openScreen(app, page)
+  await page.getByRole('button', { name: 'Maps', exact: true }).click()
+  await page.getByRole('button', { name: 'Show on screen' }).click()
+  await expect(screen.locator('.map-pin')).toHaveText(['Test Harbour'])
+  const html = await screen.content()
+  expect(html).not.toContain('SECRET-SENTINEL')
+  expect(html).not.toContain('Places/')
+  // Move tool: a click opens the page in a new wiki tab; a drag moves the pin instead.
+  await page.getByRole('button', { name: 'Move', exact: true }).click()
+  const pin = (await page.locator('.map-pin', { hasText: 'Test Harbour' }).boundingBox())!
+  const harbour = join(root, 'notes', 'Places', 'Test Harbour.md')
+  rmSync(harbour)
+  await page.mouse.click(pin.x + pin.width / 2, pin.y + pin.height / 2)
+  await expect(page.getByRole('alert')).toContainText('Page not found')
+  await expect(page.locator('.wiki')).toBeHidden()
+  writeFileSync(harbour, '# Test Harbour')
+  await page.mouse.click(pin.x + pin.width / 2, pin.y + pin.height / 2)
+  await expect(page.locator('.wiki')).toBeVisible()
+  await expect(wikiTabs(page).filter({ hasText: 'Test Harbour' })).toHaveCount(1)
+  await app.close()
+  const again = await relaunch(root)
+  const saved = prepOf(root).maps[0].pins
+  expect(saved.map((p: { label: string; page: unknown }) => [p.label, p.page])).toEqual([['Test Harbour', { area: 'notes', path: 'Places/Test Harbour.md' }], ['SECRET-SENTINEL', null]])
+  await again.app.close()
+})
+
 test('a large map does not freeze the app', async () => {
   const { app, page, root } = await launch('dm')
   const big = join(root, 'big.png')

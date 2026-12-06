@@ -3,7 +3,7 @@
 // released. Zoom (wheel) and pan (right-drag) are view only and never saved.
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { addTemplate, distanceFt, gridDims, moveToken, setRevealed, templateCells, type GameMap, type Template } from '../../../shared/rules/maps'
+import { addPin, addTemplate, distanceFt, editPin, gridDims, moveToken, setRevealed, templateCells, type GameMap, type Template } from '../../../shared/rules/maps'
 import type { PublicMap } from '../../../shared/rules/screenView'
 import { MapLayers } from '../maps/MapLayers'
 
@@ -14,6 +14,7 @@ type Drag =
   | { kind: 'token'; id: string; from: Cell; to: Cell; col: number; row: number }
   | { kind: 'fog'; on: boolean; from: Cell; to: Cell }
   | { kind: 'measure'; from: Cell }
+  | { kind: 'pin'; id: string; x: number; y: number; startX: number; startY: number; moved: boolean }
   | { kind: 'aim'; x: number; y: number; angle: number }
   | { kind: 'pan'; x: number; y: number; startX: number; startY: number }
 
@@ -32,8 +33,8 @@ export function dmView(map: GameMap): PublicMap {
 
 export type TemplateSpec = Pick<Template, 'shape' | 'feet' | 'color'>
 
-export function MapEditor({ map, onChange, tool, template, selected = null, onSelect, children }: {
-  map: GameMap; onChange: (m: GameMap) => void; tool: MapTool; template?: TemplateSpec; selected?: string | null; onSelect?: (id: string | null) => void; children?: ReactNode
+export function MapEditor({ map, onChange, tool, template, selected = null, onSelect, onOpenPin, children }: {
+  map: GameMap; onChange: (m: GameMap) => void; tool: MapTool; template?: TemplateSpec; selected?: string | null; onSelect?: (id: string | null) => void; onOpenPin?: (pinId: string) => void; children?: ReactNode
 }) {
   const overlay = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -86,6 +87,18 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
   const aimed = (d: Extract<Drag, { kind: 'aim' }>): Template => ({ id: '', shape: template!.shape, feet: template!.feet, color: template!.color, shown: true, x: d.x, y: d.y, angle: template!.shape === 'sphere' ? 0 : d.angle })
   const clampCell = (c: Cell): Cell => ({ col: Math.max(0, Math.min(cols - 1, c.col)), row: Math.max(0, Math.min(rows - 1, c.row)) })
 
+  // The pin whose label is under the pointer (the labels are drawn by MapLayers in the same order as map.pins).
+  const pinAt = (e: { clientX: number; clientY: number }) => {
+    const els = [...(stage.current?.querySelectorAll('.map-pin') ?? [])].reverse()
+    const i = els.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom })
+    return i < 0 ? undefined : map.pins[map.pins.length - 1 - i]
+  }
+  // Pin position as a fraction of the picture, kept inside it.
+  const pinPoint = (e: { clientX: number; clientY: number }) => {
+    const p = pointAt(e)
+    return { x: Math.max(0, Math.min(1, (p.x * size + offsetX) / width)), y: Math.max(0, Math.min(1, (p.y * size + offsetY) / height)) }
+  }
+
   function down(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.button === 2) {
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -94,7 +107,17 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
     }
     if (e.button !== 0) return
     const c = cellAt(e)
-    if (tool === 'move') {
+    const pin = tool === 'move' || tool === 'pin' ? pinAt(e) : undefined
+    if (pin) {
+      onSelect?.(pin.id)
+      if (tool === 'pin') return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      setDragBoth({ kind: 'pin', id: pin.id, x: pin.x, y: pin.y, startX: e.clientX, startY: e.clientY, moved: false })
+    } else if (tool === 'pin') {
+      const id = crypto.randomUUID()
+      onChange(addPin(map, { id, ...pinPoint(e), label: 'Pin', page: null, revealed: false }))
+      onSelect?.(id)
+    } else if (tool === 'move') {
       const t = [...map.tokens].reverse().find((x) => c.col >= x.col && c.col < x.col + x.size && c.row >= x.row && c.row < x.row + x.size)
       onSelect?.(t?.id ?? null)
       if (!t) return
@@ -119,6 +142,7 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
     if (!d) return
     if (d.kind === 'pan') setView((v) => ({ ...v, x: d.x + e.clientX - d.startX, y: d.y + e.clientY - d.startY }))
     else if (d.kind === 'measure') setRuler({ from: d.from, to: cellAt(e) })
+    else if (d.kind === 'pin') setDragBoth({ ...d, ...pinPoint(e), moved: d.moved || Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 4 })
     else if (d.kind === 'aim') setDragBoth({ ...d, angle: aimAngle(d, e, template!.shape) })
     else setDragBoth({ ...d, to: d.kind === 'fog' ? clampCell(cellAt(e)) : cellAt(e) })
   }
@@ -127,7 +151,10 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
     const d = dragRef.current
     setDragBoth(null)
     if (!d || d.kind === 'pan' || d.kind === 'measure') return
-    if (d.kind === 'aim') {
+    if (d.kind === 'pin') {
+      if (!d.moved) onOpenPin?.(d.id)
+      else onChange(editPin(map, d.id, pinPoint(e)))
+    } else if (d.kind === 'aim') {
       const t = aimed({ ...d, angle: aimAngle(d, e, template!.shape) })
       onChange(addTemplate(map, { ...t, id: crypto.randomUUID() }))
     } else if (d.kind === 'token') {
@@ -157,6 +184,12 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
             {map.tokens.filter((t) => t.id === selected).map((t) => (
               <div key={t.id} className="map-selected-token" style={{ ...box(t, t.size), border: `${line}px solid #ffd54a` }} />
             ))}
+            {map.pins.filter((p) => p.id === selected).map((p) => (
+              <div key={p.id} className="map-selected-pin" style={{ position: 'absolute', left: p.x * width, top: p.y * height, width: 3 * line, height: 3 * line, transform: 'translate(-50%, -50%)', borderRadius: '50%', background: p.revealed ? '#7CFC00' : '#ffd54a', border: `${line / 2}px solid #000`, pointerEvents: 'none' }} />
+            ))}
+            {drag?.kind === 'pin' && drag.moved && (
+              <div className="map-pin-ghost" style={{ position: 'absolute', left: drag.x * width, top: drag.y * height, width: 3 * line, height: 3 * line, transform: 'translate(-50%, -50%)', borderRadius: '50%', background: 'rgba(255,213,74,0.6)', border: `${line / 2}px solid #ffd54a`, pointerEvents: 'none' }} />
+            )}
             {rect && <div className="map-fog-preview" style={{ ...box(rect.c), width: rect.w * size, height: rect.h * size, border: `${line}px dashed ${drag?.kind === 'fog' && drag.on ? '#7CFC00' : '#ff5555'}`, background: 'rgba(255,255,255,0.15)' }} />}
             {drag?.kind === 'token' && ghost && (
               <div className="map-token-ghost" style={{ ...box({ col: drag.col + drag.to.col - drag.from.col, row: drag.row + drag.to.row - drag.from.row }, ghost.size), borderRadius: '50%', border: `${line}px solid #ffd54a`, background: 'rgba(255,213,74,0.3)' }} />

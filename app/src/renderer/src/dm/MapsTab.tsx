@@ -2,23 +2,25 @@
 // useDmPrep().change at once (a drag on release, a button on click, text when the box is left), as a
 // function of the latest prep, so nothing waits to be saved and nothing is overwritten by an older copy.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ScreenSetting } from '../../../shared/rules/dmPrep'
 import type { EncounterState } from '../../../shared/rules/encounter'
 import {
-  addToken, editTemplate, editToken, gridDims, MAP_LIMITS, newMap, removeTemplate, removeToken, revealAll, setGrid,
-  type GameMap, type Grid, type MapImageRef, type Template, type TemplateShape, type Token
+  addToken, editPin, editTemplate, editToken, gridDims, MAP_LIMITS, newMap, removePin, removeTemplate, removeToken, revealAll, setGrid,
+  type GameMap, type Grid, type MapImageRef, type Pin, type Template, type TemplateShape, type Token
 } from '../../../shared/rules/maps'
 import type { PartyMember } from '../../../shared/rules/party'
 import { NameDialog } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
+import { openInWiki } from '../wiki/WikiView'
 import { MapEditor, type MapTool, type TemplateSpec } from './MapEditor'
 import { useDmPrep } from './prepStore'
+import { wikiPages } from './startScene'
 import { useDraft } from './useDraft'
 
 const BLANK: ScreenSetting = { show: { kind: 'blank' }, initiative: false, enemyNames: false }
 const COLORS = ['#d9534f', '#f0ad4e', '#f7e34c', '#5cb85c', '#2fa4a9', '#428bca', '#9b59b6', '#8a8a8a']
-const TOOLS: [MapTool, string][] = [['move', 'Move'], ['reveal', 'Reveal'], ['hide', 'Hide'], ['measure', 'Measure'], ['template', 'Template']]
+const TOOLS: [MapTool, string][] = [['move', 'Move'], ['reveal', 'Reveal'], ['hide', 'Hide'], ['measure', 'Measure'], ['template', 'Template'], ['pin', 'Pin']]
 const SHAPES: [TemplateShape, string][] = [['sphere', 'Sphere or cylinder'], ['cube', 'Cube'], ['cone', 'Cone'], ['line', 'Line']]
 const shapeName = (s: TemplateShape) => SHAPES.find(([id]) => id === s)![1]
 
@@ -82,7 +84,30 @@ function TokenEditor({ t, onEdit, onRemove }: { t: Token; onEdit: (change: Parti
   )
 }
 
-export function MapsTab({ state, party }: { state: EncounterState; party: PartyMember[] }) {
+type PageRef = { area: 'notes' | 'party'; path: string }
+const pageKey = (p: PageRef) => `${p.area}/${p.path}`
+
+function PinEditor({ p, pages, onEdit, onRemove }: { p: Pin; pages: PageRef[] | null; onEdit: (change: Partial<Omit<Pin, 'id'>>) => void; onRemove: () => void }) {
+  const label = useDraft(p.label, (v) => onEdit({ label: v.slice(0, MAP_LIMITS.pinLabel) }))
+  const missing = !!p.page && !!pages && !pages.some((x) => pageKey(x) === pageKey(p.page!))
+  return (
+    <div className="pin-editor play-controls">
+      <label>Label<input type="text" className="text-input" maxLength={MAP_LIMITS.pinLabel} {...label} /></label>
+      <label>Page
+        <select value={p.page ? pageKey(p.page) : ''} onChange={(e) => onEdit({ page: pages?.find((x) => pageKey(x) === e.target.value) ?? null })}>
+          <option value="">None</option>
+          {p.page && missing && <option value={pageKey(p.page)}>{pageKey(p.page)} (missing)</option>}
+          {(pages ?? []).map((x) => <option key={pageKey(x)} value={pageKey(x)}>{x.area === 'notes' ? 'My Notes' : 'Party Wiki'}: {x.path}</option>)}
+        </select>
+      </label>
+      <label className="checkbox"><input type="checkbox" checked={p.revealed} onChange={(e) => onEdit({ revealed: e.target.checked })} /> Revealed</label>
+      <button className="small danger" onClick={onRemove}>Remove</button>
+      {missing && <span className="warning small" role="status">Page not found</span>}
+    </div>
+  )
+}
+
+export function MapsTab({ state, party, onShowWiki }: { state: EncounterState; party: PartyMember[]; onShowWiki: () => void }) {
   const { prep, change, loaded } = useDmPrep()
   const [chosen, setChosen] = useStoredState(campaignKey('maps.chosen'), '')
   const [tool, setTool] = useState<MapTool>('move')
@@ -92,12 +117,16 @@ export function MapsTab({ state, party }: { state: EncounterState; party: PartyM
   const [gridMessage, setGridMessage] = useState('')
   const [spec, setSpec] = useState<TemplateSpec>({ shape: 'sphere', feet: 20, color: COLORS[0] })
   const [feetText, setFeetText] = useState('20')
+  const [pages, setPages] = useState<PageRef[] | null>(null)
+  const [pinMessage, setPinMessage] = useState('')
 
   const maps = prep.maps ?? []
   const map = maps.find((m) => m.id === chosen) ?? maps[0]
   const screen = prep.screen ?? BLANK
   const onScreen = !!map && screen.show.kind === 'map' && screen.show.id === map.id
   const token1 = map?.tokens.find((t) => t.id === selected)
+  const pin1 = map?.pins.find((p) => p.id === selected)
+  useEffect(() => { void wikiPages().then(setPages) }, [map?.id, pin1?.page?.area, pin1?.page?.path])
 
   // Edits are made on the latest copy of the map, so a late text save cannot undo a drag.
   const update = (id: string, fn: (m: GameMap) => GameMap) => void change((p) => ({ ...p, maps: (p.maps ?? []).map((m) => (m.id === id ? fn(m) : m)) }))
@@ -158,6 +187,17 @@ export function MapsTab({ state, party }: { state: EncounterState; party: PartyM
     setSelected(t.id)
   }
 
+  // Opens in a new wiki tab the way a scene does, so typed wiki text is saved first; a deleted page is said, not opened.
+  async function openPin(id: string) {
+    const p = map?.pins.find((x) => x.id === id)
+    setPinMessage('')
+    if (!p?.page) return
+    const found = await wikiPages()
+    setPages(found)
+    if (!found.some((x) => pageKey(x) === pageKey(p.page!))) { setPinMessage(`Page not found: ${pageKey(p.page)}`); return }
+    if (!openInWiki(p.page.area, p.page.path)) onShowWiki()
+  }
+
   const showOnScreen = (m: GameMap) => void change((p) => ({ ...p, screen: { ...(p.screen ?? BLANK), show: { kind: 'map', id: m.id } } }))
 
   return (
@@ -182,10 +222,10 @@ export function MapsTab({ state, party }: { state: EncounterState; party: PartyM
               {TOOLS.map(([id, label]) => <button key={id} className={`small ${tool === id ? 'primary' : ''}`} aria-pressed={tool === id} onClick={() => setTool(id)}>{label}</button>)}
               <button className="small" onClick={() => update(map.id, (m) => revealAll(m, true))}>Reveal all</button>
               <button className="small" onClick={() => update(map.id, (m) => revealAll(m, false))}>Hide all</button>
-              <label className="checkbox"><input type="checkbox" checked={map.fog.on} onChange={(e) => update(map.id, (m) => ({ ...m, fog: { ...m.fog, on: e.target.checked } }))} /> Fog</label>
+              <label className="checkbox"><input type="checkbox" checked={map.fog.on} onChange={(e) => { const on = e.target.checked; update(map.id, (m) => ({ ...m, fog: { ...m.fog, on } })) }} /> Fog</label>
               <button className="primary small" disabled={onScreen} onClick={() => showOnScreen(map)}>{onScreen ? 'On screen' : 'Show on screen'}</button>
             </div>
-            <MapEditor key={map.id} map={map} tool={tool} template={spec} selected={selected} onSelect={setSelected} onChange={(m) => update(m.id, () => m)} />
+            <MapEditor key={map.id} map={map} tool={tool} template={spec} selected={selected} onSelect={(id) => { setSelected(id); setPinMessage('') }} onOpenPin={(id) => void openPin(id)} onChange={(m) => update(m.id, () => m)} />
             <p className="muted small">Scroll to zoom, drag with the right button to move the view. Fogged cells are dimmed here and black on the screen; dashed tokens are hidden from the screen.</p>
             <div className="box map-panel">
               <h4>Templates</h4>
@@ -226,6 +266,20 @@ export function MapsTab({ state, party }: { state: EncounterState; party: PartyM
                 <span className="small grid-count">{gridDims(map).cols} × {gridDims(map).rows} cells</span>
               </div>
               {gridMessage && <p className="warning small" role="alert">{gridMessage}</p>}
+            </div>
+            <div className="box map-panel">
+              <h4>Pins</h4>
+              <p className="muted small">Choose the Pin tool and click the map to place one. With Move, drag a pin, or click one to open its page. Only revealed pins reach the screen, with their label alone.</p>
+              <div className="token-list">
+                {map.pins.map((p) => (
+                  <button key={p.id} className={`link-row ${p.id === selected ? 'on' : ''}`} aria-pressed={p.id === selected} onClick={() => setSelected(p.id)}>
+                    {p.label || '(no label)'}{p.revealed && <span className="muted small"> revealed</span>}
+                  </button>
+                ))}
+              </div>
+              {pinMessage && <p className="warning small" role="alert">{pinMessage}</p>}
+              {pin1 && <PinEditor key={pin1.id} p={pin1} pages={pages} onEdit={(c) => update(map.id, (m) => editPin(m, pin1.id, c))}
+                onRemove={() => { update(map.id, (m) => removePin(m, pin1.id)); setSelected(null) }} />}
             </div>
             <div className="box map-panel">
               <h4>Tokens</h4>

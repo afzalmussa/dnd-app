@@ -306,7 +306,7 @@ export function EncountersTab({ onShowWiki }: { onShowWiki: () => void }) {
       {shown === 'tables' && <TablesTab prep={prep} change={change} loaded={loaded} />}
       {shown === 'live' && <LiveTab />}
       {shown === 'story' && <StoryTab prep={prep} change={change} loaded={loaded} />}
-      {shown === 'maps' && <MapsTab state={state} party={party} />}
+      {shown === 'maps' && <MapsTab state={state} party={party} onShowWiki={onShowWiki} />}
       {shown === 'screen' && <ScreenTab />}
       {naming && <NameDialog title="Save fight" label="Fight name" onSave={save} onClose={() => setNaming(false)} />}
       {shown === 'fight' && <>
