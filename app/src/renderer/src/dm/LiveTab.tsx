@@ -1,7 +1,7 @@
 // The live table: open it, see who joined, send things to a sheet and look after the party stash.
 // The server and the files belong to the main process; this screen only asks and shows.
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ItemInfo, LiveStatus } from '../../../shared/api'
 import { CONDITIONS } from '../../../shared/coreRules'
 import { LIMITS, type GiftContent, type ItemGift } from '../../../shared/live/protocol'
@@ -59,11 +59,17 @@ export function LiveTab() {
 }
 
 function Table({ status, run }: { status: LiveStatus; run: Run }) {
+  const [closing, setClosing] = useState(false)
+  async function close() {
+    if (status.party.some((p) => p.connected) && !confirm('Close the table? Everyone connected is dropped.')) return
+    setClosing(true)
+    try { await run(() => window.api.liveStop()) } finally { setClosing(false) }
+  }
   return (
     <Section title="Table">
       <div className="play-controls">
         {status.open
-          ? <button className="small danger" onClick={() => void run(() => window.api.liveStop())}>Close the table</button>
+          ? <button className="small danger" disabled={closing} onClick={() => void close()}>Close the table</button>
           : <button className="primary small" onClick={() => void run(() => window.api.liveStart())}>Open the table</button>}
         {!status.open && <span className="muted small">Closed: nobody can join.</span>}
       </div>
@@ -121,6 +127,8 @@ function GiftForm({ label, kinds, button, ready, items, conditions = [], onSubmi
   const [item, setItem] = useState(blankItem)
   const [coins, setCoins] = useState<Partial<Record<keyof Coins, number | null>>>({})
   const [condition, setCondition] = useState('')
+  const [busy, setBusy] = useState(false)
+  const sending = useRef(false) // a second click or Enter before the first answer would send twice
   const [round, setRound] = useState(0) // remounts the number boxes when the form is cleared
   const listId = useId()
   const amounts = Object.fromEntries(DENOMINATIONS.map((k) => [k, coins[k] ?? 0])) as unknown as Coins
@@ -132,6 +140,18 @@ function GiftForm({ label, kinds, button, ready, items, conditions = [], onSubmi
   }
 
   async function submit() {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    try {
+      await send()
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+
+  async function send() {
     const content: GiftContent = kind === 'item' ? { kind, item: { ...item, name: item.name.trim(), quantity: item.quantity ?? 0, weight: item.weight ?? 0 } }
       : kind === 'coins' ? { kind, coins: amounts } : { kind, condition }
     if (!(await onSubmit(content))) return
@@ -159,7 +179,7 @@ function GiftForm({ label, kinds, button, ready, items, conditions = [], onSubmi
           {conditions.map((c) => <option key={c}>{c}</option>)}
         </select></label>}
       </div>
-      <button type="submit" className="primary small" disabled={!ready || !complete}>{button}</button>
+      <button type="submit" className="primary small" disabled={!ready || !complete || busy}>{button}</button>
     </form>
   )
 }
