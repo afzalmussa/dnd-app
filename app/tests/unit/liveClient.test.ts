@@ -86,20 +86,32 @@ function addGift(id: string): void {
   mutateLive(file, (d) => sendGift(d, 'c1', { kind: 'item', item: rope }, id, 1))
 }
 
-// A fake DM app on 127.0.0.1: joins always work, and each events request runs the next script.
-async function stub(scripts: ((res: ServerResponse) => void)[]): Promise<{ port: number; auth: string[] }> {
+// A fake DM app on 127.0.0.1: joins always work, each events request runs the next script,
+// and each send is recorded and answered with the next of `sendStatus` (200 when none are left).
+async function stub(scripts: ((res: ServerResponse) => void)[], sendStatus: number[] = []): Promise<{ port: number; auth: string[]; sends: unknown[]; closeStreams(): void }> {
   const auth: string[] = []
+  const streams: ServerResponse[] = []
+  const sends: unknown[] = []
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    if (req.url === '/v1/join') return void req.resume().on('end', () => res.end(JSON.stringify({ session: 'ab.cd' })))
+    if (req.url === '/v1/send') {
+      let body = ''
+      req.setEncoding('utf8').on('data', (c: string) => (body += c)).on('end', () => {
+        sends.push(JSON.parse(body))
+        res.statusCode = sendStatus.shift() ?? 200
+        res.end('{}')
+      })
+      return
+    }
     req.resume()
-    if (req.url === '/v1/join') return void res.end(JSON.stringify({ session: 'ab.cd' }))
-    if (req.url === '/v1/send') return void res.end('{}')
     auth.push(req.headers.authorization ?? '')
     res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    streams.push(res)
     scripts.shift()?.(res)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   servers.push({ stop: () => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections() }) })
-  return { port: (server.address() as AddressInfo).port, auth }
+  return { port: (server.address() as AddressInfo).port, auth, sends, closeStreams: () => { for (const r of streams) r.destroy() } }
 }
 
 const view = { type: 'view', view: { you: 'Test Rogue', players: [], stash: { items: [], coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } }, quests: [], npcs: [] } }
@@ -167,13 +179,13 @@ describe('live table client', () => {
     watch()
     await first.stop()
     await until(() => events.find((e) => e.type === 'status' && e.state === 'closed' && e.reason === 'The DM closed the table.'))
+    client.saved(hero) // the autosave lands while the table is closed
     expect(giftStatus('g1')).toBe('pending')
 
     const second = await startServer()
     expect(await client.join(`127.0.0.1:${second.port}`, second.code(), 'c1')).toEqual({ ok: true })
     await until(() => gifts(events).length === 2)
-    watch()
-    client.saved(hero)
+    watch() // already on the sheet: nothing changes, so there is no new save
     await until(() => giftStatus('g1') === 'delivered')
     second.changed()
     await pause(200)
@@ -196,6 +208,48 @@ describe('live table client', () => {
     expect(closed).toMatchObject({ reason: expect.stringMatching(/too much/) })
     expect(events.filter((e) => e.type !== 'status')).toEqual([view])
     expect(client.characterId()).toBe(null)
+  })
+
+  it('a complete event over the limit closes the link and is not passed on', async () => {
+    // Valid JSON once the padding is ignored, so only the size check stops it.
+    const { port } = await stub([(res) => res.write(`data: {"type":"bye","reason":"x"${' '.repeat(LIMITS.event)}}
+
+`)])
+    const { client, events } = newClient()
+    await client.join(`127.0.0.1:${port}`, 'ABCDEFGH', 'c1')
+    const closed = await until(() => events.find((e) => e.type === 'status' && e.state === 'closed'))
+    expect(closed).toMatchObject({ reason: expect.stringMatching(/too much/) })
+  })
+
+  it('a failed ack is retried on the next save and on reconnect', async () => {
+    const gift = { type: 'gift', gift: { id: 'g1', kind: 'condition', condition: 'Prone' } }
+    const fake = await stub([(res) => res.write(frame(gift)), (res) => res.write(frame(view))], [500, 500])
+    const { client, events } = newClient()
+    await client.join(`127.0.0.1:${fake.port}`, 'ABCDEFGH', 'c1')
+    await until(() => gifts(events)[0])
+    const hero = { ...createBlankCharacter(), id: 'c1', liveGifts: ['g1'] }
+    const acks = () => fake.sends.filter((m) => (m as { type: string }).type === 'ack')
+    client.saved(hero)
+    await until(() => acks().length === 1)
+    client.saved(hero)
+    await until(() => acks().length === 2)
+    fake.closeStreams()
+    await until(() => acks().length === 3)
+    expect(acks()).toEqual(Array(3).fill({ type: 'ack', giftIds: ['g1'] }))
+    client.saved(hero)
+    await pause(200)
+    expect(acks()).toHaveLength(3) // the third went through
+  })
+
+  it('leave while a join is on its way stops it connecting', async () => {
+    const server = await startServer()
+    const { client, events } = newClient()
+    const joining = client.join(`127.0.0.1:${server.port}`, server.code(), 'c1')
+    await client.leave()
+    expect((await joining).ok).toBe(false)
+    await pause(200)
+    expect(client.characterId()).toBe(null)
+    expect(statuses(events)).not.toContain('connected')
   })
 
   it('20 invalid events in a row close the link', async () => {

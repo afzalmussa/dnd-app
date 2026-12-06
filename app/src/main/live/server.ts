@@ -201,7 +201,10 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     }
     const name = deps.party().get(request.characterId)
     if (name === undefined) throw new Refused(403, 'That character is not in the DM\'s folder.')
-    if ([...sessions.values()].some((s) => s.characterId === request.characterId)) throw new Refused(409, 'That character is already at the table.')
+    const old = [...sessions.values()].find((s) => s.characterId === request.characterId)
+    // A seat with no open stream, joined again from the same address, is a player app that crashed or restarted.
+    if (old && (old.stream || old.address !== address)) throw new Refused(409, 'That character is already at the table.')
+    if (old) endSession(old, null)
     if (sessions.size >= LIMITS.players) throw new Refused(503, 'The table is full.')
     const s: Session = { id: randomBytes(16).toString('hex'), secret: randomBytes(32).toString('hex'), characterId: request.characterId, name, address, stream: null }
     sessions.set(s.id, s)
@@ -211,7 +214,7 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
 
   function events(req: IncomingMessage, res: ServerResponse, address: string): void {
     const s = authorize(req, address)
-    s.stream?.res.end()
+    s.stream?.res.destroy() // the old reader may have stopped reading, so ending it politely could wait forever
     res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'text/event-stream' })
     const stream = { res, sent: new Set<string>(), lastView: '' }
     s.stream = stream

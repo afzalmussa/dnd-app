@@ -23,7 +23,7 @@ export const onLiveStatus = (f: (status: LiveStatus) => void): void => { notify 
 
 const liveFile = (): string => (campaign ? join(liveFolder(), `${campaign}.json`) : activeLiveFile())
 
-function dmOnly(): void {
+export function dmOnly(): void {
   if (PLAYER_EDITION || loadSettings().role !== 'dm') throw new Error('Only the DM hosts the live table.')
 }
 

@@ -96,7 +96,7 @@ function openEvents(session: string): Promise<{ next(): Promise<Record<string, a
           else queue.push(msg)
         }
       })
-      const ended = new Promise<void>((done) => res.on('end', done))
+      const ended = new Promise<void>((done) => res.on('close', done))
       resolve({
         next: () => (queue.length ? Promise.resolve(queue.shift()!) : new Promise((r) => waiting.push(r))),
         ended,
@@ -178,14 +178,37 @@ describe('live table server', () => {
     await start()
     expect((await join(server!.code(), 'c9')).status).toBe(403)
     const first = await joined('c1')
+    await (await openEvents(first)).next()
     expect((await join(server!.code(), 'c1')).status).toBe(409)
     expect((await send(first, { type: 'leave' })).status).toBe(200)
     expect(server!.sessions()).toEqual([])
     expect((await send(first, { type: 'leave' })).status).toBe(401)
-    await joined('c1')
+    await (await openEvents(await joined('c1'))).next()
     expect((await join(server!.code(), 'c1')).status).toBe(409)
     server!.kick('c1')
     await joined('c1')
+  })
+
+  it('a join for a seat with no open stream, from the same address, replaces that session', async () => {
+    await start()
+    const crashed = await joined('c1')
+    const again = await joined('c1')
+    expect(server!.sessions()).toHaveLength(1)
+    expect((await send(crashed, { type: 'leave' })).status).toBe(401)
+    const events = await openEvents(again)
+    expect((await events.next()).type).toBe('view')
+    expect((await join(server!.code(), 'c1')).status).toBe(409) // its stream is open now
+  })
+
+  it('a new stream for a session drops the old one', async () => {
+    await start()
+    const session = await joined('c1')
+    const old = await openEvents(session)
+    await old.next()
+    const fresh = await openEvents(session)
+    await fresh.next()
+    await old.ended
+    expect(server!.sessions()).toMatchObject([{ characterId: 'c1', streaming: true }])
   })
 
   it('protocol 2 is refused with a message naming the update', async () => {

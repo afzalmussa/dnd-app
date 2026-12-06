@@ -22,6 +22,7 @@ const FIRST_RETRY = 1_000
 const LAST_RETRY = 15_000
 const MAX_INVALID = 20 // unreadable events in a row before the link is closed
 const STREAM_SILENCE = 60_000 // the DM's app sends a keep-alive every 20 s
+const REMEMBERED_GIFTS = 200 // as many gift ids as a sheet keeps; the server sends no more at once
 const JOIN_ERRORS: Record<number, string> = {
   401: 'Wrong code',
   403: 'Your character is not in the DM\'s folder: press Send to DM',
@@ -68,7 +69,8 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
   let link = 0 // bumped on every join and close, so callbacks of an older link do nothing
   const received = new Set<string>() // gift ids from this link not yet acknowledged
   const toAck = new Set<string>() // received and saved, waiting for an ack to go through
-  let lastSaved = new Set<string>() // liveGifts of the newest saved sheet of this character
+  // liveGifts of the newest saved sheet. Kept across links, so a gift saved while the table was gone is acked on the resend.
+  let lastSaved: { characterId: string; ids: Set<string> } | null = null
   let acking = false
 
   function stopStream(): void {
@@ -88,7 +90,6 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
     character = null
     received.clear()
     toAck.clear()
-    lastSaved = new Set()
     onEvent({ type: 'status', state: 'closed', reason })
   }
 
@@ -135,7 +136,8 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
     }
     if (msg.type === 'gift') {
       received.add(msg.gift.id)
-      if (lastSaved.has(msg.gift.id)) { // already on the saved sheet: a resend after a lost ack
+      if (received.size > REMEMBERED_GIFTS) received.delete(received.values().next().value!) // the oldest
+      if (lastSaved?.characterId === character && lastSaved.ids.has(msg.gift.id)) { // already on the saved sheet: a resend after a lost ack
         toAck.add(msg.gift.id)
         void flushAcks()
       }
@@ -217,7 +219,10 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
     },
 
     async leave() {
-      if (!session || !target) return
+      if (!session || !target) {
+        link++ // a join still waiting for its answer does not connect
+        return
+      }
       const [at, id] = [target, session]
       close('You left the table.', false)
       await call(at, 'POST', '/v1/send', id, { type: 'leave' }, 2_000)
@@ -234,9 +239,11 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
     },
 
     saved(c) {
-      if (!session || !c || c.id !== character) return
-      lastSaved = new Set(Array.isArray(c.liveGifts) ? c.liveGifts.filter((x) => typeof x === 'string') : [])
-      for (const id of received) if (lastSaved.has(id)) toAck.add(id)
+      if (!c || typeof c.id !== 'string') return
+      const ids = new Set(Array.isArray(c.liveGifts) ? c.liveGifts.filter((x) => typeof x === 'string') : [])
+      lastSaved = { characterId: c.id, ids }
+      if (!session || c.id !== character) return
+      for (const id of received) if (ids.has(id)) toAck.add(id)
       void flushAcks()
     },
 

@@ -246,7 +246,7 @@ function registerHandlers(): void {
   })
 
   ipcMain.handle('liveStart', () => live.liveStart())
-  ipcMain.handle('liveStop', () => live.liveStop())
+  ipcMain.handle('liveStop', () => { live.dmOnly(); return live.liveStop() })
   ipcMain.handle('liveNewCode', () => live.liveNewCode())
   ipcMain.handle('liveKick', (_e, characterId: unknown) => live.liveKick(characterId))
   ipcMain.handle('liveStashAdd', (_e, add: unknown) => live.liveStashAdd(add))
@@ -309,5 +309,6 @@ app.on('before-quit', (event) => {
   if (leftLive) return
   event.preventDefault()
   leftLive = true
-  void leaveLive().catch(() => null).finally(() => app.quit())
+  const deadline = new Promise((resolve) => setTimeout(resolve, 3_000)) // a stuck network never keeps the app open
+  void Promise.race([leaveLive(), deadline]).catch(() => null).finally(() => app.quit())
 })
