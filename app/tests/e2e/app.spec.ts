@@ -170,6 +170,43 @@ test('legendary and recharge abilities are tracked through the turns', async () 
   await app.close()
 })
 
+test('a book monster is copied, changed and fought', async () => {
+  const brute = {
+    id: 'monster.test-brute.user', kind: 'monster', name: 'Test Brute', size: 'Large', creatureType: 'Giant', ac: 13, hp: { average: 20, dice: '3d10' }, cr: '2', xp: 450, gear: 'Made up club',
+    source: { book: 'user', ruleset: '2024', page: null, flags: [] }, sections: { actions: [{ name: 'Smash', text: 'Made up.' }] }
+  }
+  const { app, page, root } = await launch('dm', (r) => writeFileSync(join(r, 'content', 'monsters.json'), JSON.stringify([brute])))
+  await page.getByRole('button', { name: 'Encounters' }).click() // already open, so the new monster has to arrive
+  await page.getByRole('button', { name: 'Content editor' }).click()
+  const editor = page.locator('.content-editor')
+  await editor.locator('header select').selectOption('monster')
+  await editor.getByPlaceholder('Search…').fill('test brute')
+  await editor.locator('.editor-items .link-row').first().click()
+  await editor.getByRole('button', { name: 'Copy as new' }).click()
+  await editor.getByLabel('Name', { exact: true }).fill('Test Colossus')
+  await editor.getByLabel('HP average').fill('77')
+  await editor.getByLabel('STR score').fill('18')
+  await editor.getByLabel('Legendary uses', { exact: true }).fill('2')
+  await editor.getByLabel('Actions name 1').fill('Smash (Recharge 5–6)')
+  await page.screenshot({ path: 'test-results/monster-form.png' })
+  await editor.getByRole('button', { name: 'Save' }).click()
+  await expect(editor.getByText('Saved.')).toBeVisible()
+  await editor.getByRole('button', { name: 'Close' }).click()
+  const saved = JSON.parse(readFileSync(join(root, 'content', 'monsters.json'), 'utf-8'))
+  expect(saved[0]).toEqual(brute) // the original is untouched
+  expect(saved[1]).toMatchObject({ id: 'monster.test-colossus.user', gear: 'Made up club', hp: { average: 77, dice: '3d10' }, abilities: { str: { score: 18, mod: 4, save: 4 } } })
+  await page.getByPlaceholder(/Add enemy/).fill('test colossus')
+  const found = page.locator('.enemy-menu .link-row').first()
+  await expect(found.locator('.chip', { hasText: 'homebrew' })).toBeVisible()
+  await expect(found).toContainText('HP 77')
+  await found.click()
+  const enemy = page.locator('tr.enemy')
+  await expect(enemy.locator('.hp')).toContainText('77/77')
+  await expect(enemy.getByRole('button', { name: 'Spend Legendary' })).toHaveCount(2)
+  await expect(enemy.getByRole('button', { name: 'Smash: ready' })).toBeVisible()
+  await app.close()
+})
+
 test('a session recap page is created in the wiki', async () => {
   const { app, page, root } = await launch('dm')
   await page.getByRole('button', { name: 'New session recap' }).click() // the DM starts in the wiki
@@ -582,6 +619,11 @@ test("the players' build searches the books but has no monsters, and shows condi
   await expect(page.locator('.search-results li').first()).toBeVisible()
   await expect(results.filter({ hasText: 'monster' })).toHaveCount(0)
   await expect(results.filter({ hasText: /^Goblin Warrior/ })).toHaveCount(0)
+  await page.keyboard.press('Escape') // closes the search
+  await page.getByRole('button', { name: 'Content editor' }).click()
+  const kinds = page.locator('.content-editor header select option')
+  await expect(kinds.filter({ hasText: 'Spells' })).toHaveCount(1)
+  await expect(kinds.filter({ hasText: 'Monsters' })).toHaveCount(0)
   await app.close()
 })
 

@@ -1,10 +1,12 @@
 // Content editor: correct any imported entry or add your own. Saved as separate files in the content
-// folder; the imported data pack is never changed. Spells, feats and items have forms. Classes,
+// folder; the imported data pack is never changed. Spells, feats, items and monsters have forms. Classes,
 // subclasses, species and backgrounds (class features included) are edited as JSON.
 
 import { useEffect, useMemo, useState } from 'react'
 import type { ContentKind } from '../../../shared/api'
+import { blankMonster, copyAsNew } from '../../../shared/rules/monsterForm'
 import { PLAYER_EDITION } from '../edition'
+import { MonsterForm } from './MonsterForm'
 
 type Entry = Record<string, any>
 
@@ -16,7 +18,7 @@ const KINDS: { kind: ContentKind; label: string; form: boolean }[] = [
   { kind: 'subclass', label: 'Subclasses', form: false },
   { kind: 'species', label: 'Species', form: false },
   { kind: 'background', label: 'Backgrounds', form: false },
-  { kind: 'monster', label: 'Monsters', form: false }
+  { kind: 'monster', label: 'Monsters', form: true }
 ]
 const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation']
 const RULESETS = ['2024', '2014']
@@ -32,6 +34,7 @@ function blank(kind: ContentKind): Entry {
   }
   if (kind === 'feat') return { id: '', kind, name: '', source, category: 'General', prerequisite: null, repeatable: false, summary: '', text: '' }
   if (kind === 'item') return { id: '', kind, name: '', source, category: 'gear', cost: '', weight: '', attunement: false, summary: '', text: '' }
+  if (kind === 'monster') return blankMonster()
   return { id: '', kind, name: '', source }
 }
 
@@ -49,8 +52,9 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
   const [selected, setSelected] = useState<Entry | null>(null)
   const [json, setJson] = useState('')
   const [message, setMessage] = useState('')
+  const [asJson, setAsJson] = useState(false) // a monster edited as JSON instead of in its form
 
-  const useForm = KINDS.find((k) => k.kind === kind)!.form
+  const useForm = KINDS.find((k) => k.kind === kind)!.form && !(kind === 'monster' && asJson)
 
   async function reload(keepId?: string) {
     const list = await window.api.listContent(kind)
@@ -59,7 +63,7 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
     setSelected(again)
     setJson(again ? JSON.stringify(strip(again), null, 2) : '')
   }
-  useEffect(() => { setSelected(null); setJson(''); setMessage(''); void reload() }, [kind])
+  useEffect(() => { setSelected(null); setJson(''); setMessage(''); setAsJson(false); void reload() }, [kind])
 
   const shown = useMemo(
     () => entries.filter((e) => (e.name ?? '').toLowerCase().includes(filter.toLowerCase())).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
@@ -78,6 +82,35 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
     setMessage('')
   }
 
+  // What is on screen, from the form or the JSON box. null (and a message) when the JSON is not valid.
+  function current(): Entry | null {
+    if (useForm) return strip(selected!)
+    try {
+      const entry = JSON.parse(json)
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('it must be one { … } entry.')
+      return entry
+    } catch (error) {
+      setMessage(`The JSON is not valid: ${(error as Error).message}`)
+      return null
+    }
+  }
+
+  function switchJson(on: boolean) {
+    const entry = current()
+    if (!entry) return
+    if (on) setJson(JSON.stringify(entry, null, 2))
+    else setSelected({ ...entry, _origin: selected!._origin })
+    setAsJson(on)
+    setMessage('')
+  }
+
+  function copy() {
+    const entry = current()
+    if (!entry) return
+    pick(copyAsNew(entry))
+    setMessage('A copy. Change it and press Save.')
+  }
+
   function set(change: (draft: Entry) => void) {
     if (!selected) return
     const draft = JSON.parse(JSON.stringify(selected))
@@ -87,19 +120,21 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
 
   async function save() {
     if (!selected) return
-    let entry: Entry
-    try {
-      entry = useForm ? strip(selected) : JSON.parse(json)
-    } catch (error) {
-      setMessage(`The JSON is not valid: ${(error as Error).message}`)
-      return
-    }
+    const entry = current()
+    if (!entry) return
     if (!entry.name || !String(entry.name).trim()) { setMessage('The entry needs a name.'); return }
-    if (!entry.id) entry.id = `${kind}.${slug(entry.name)}.user`
+    if (!entry.id) {
+      // A new entry must not replace another that has the same name.
+      const taken = new Set(entries.map((e) => e.id))
+      const base = `${kind}.${slug(entry.name)}`
+      entry.id = `${base}.user`
+      for (let n = 2; taken.has(entry.id); n++) entry.id = `${base}-${n}.user`
+    }
     entry.kind = kind
     entry.source = { ...(entry.source ?? {}), flags: entry.source?.flags ?? [] }
     if (!entry.source.book) entry.source.book = 'user'
     await window.api.saveContent(kind, entry)
+    window.dispatchEvent(new Event('content-changed'))
     setMessage('Saved. It is used the next time a list or wizard loads.')
     await reload(entry.id)
   }
@@ -109,6 +144,7 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
     const label = selected._origin === 'edited' ? 'Go back to the book version of this entry?' : 'Delete this homebrew entry?'
     if (!confirm(label)) return
     await window.api.deleteContent(kind, selected.id)
+    window.dispatchEvent(new Event('content-changed'))
     setMessage(selected._origin === 'edited' ? 'Back to the book version.' : 'Deleted.')
     await reload()
   }
@@ -128,7 +164,7 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
         <div className="editor-split">
           <div className="editor-list">
             <input type="text" className="text-input" placeholder="Search…" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <button className="small" onClick={() => { setSelected(blank(kind)); setJson(JSON.stringify(strip(blank(kind)), null, 2)); setMessage('') }}>New {kind}</button>
+            <button className="small" onClick={() => pick(blank(kind))}>New {kind}</button>
             <div className="editor-items">
               {shown.map((e) => (
                 <button key={e.id} className={`link-row ${s?.id === e.id ? 'on' : ''}`} onClick={() => pick(e)}>
@@ -143,7 +179,11 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
             {!s && <p className="muted">Pick an entry on the left, or make a new one.</p>}
             {s && s.source?.flags?.length > 0 && <p className="warning small">Import flags: {s.source.flags.join('; ')}</p>}
             {s && s.source?.page != null && <p className="muted small">Book {s.source.book}, PDF page {s.source.page}</p>}
-            {s && useForm && (
+            {s && kind === 'monster' && (
+              <label className="checkbox"><input type="checkbox" checked={asJson} onChange={(e) => switchJson(e.target.checked)} /> Edit as JSON</label>
+            )}
+            {s && useForm && kind === 'monster' && <MonsterForm m={s} onChange={setSelected} />}
+            {s && useForm && kind !== 'monster' && (
               <div className="edit-grid">
                 <Field label="Name"><input className="text-input" value={s.name ?? ''} onChange={(e) => set((d) => { d.name = e.target.value })} /></Field>
                 <Field label="Ruleset (2014 shows a legacy tag)">
@@ -204,13 +244,14 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
             )}
             {s && !useForm && (
               <>
-                <p className="muted small">Edit the JSON. Class features are in <code>features</code> (each has <code>name</code>, <code>level</code>, <code>text</code>); the level table is in <code>progression</code>. Keep the <code>id</code> to replace the book entry.</p>
+                <p className="muted small">Edit the JSON. {kind === 'monster' ? <>Abilities are in <code>sections</code>.</> : <>Class features are in <code>features</code> (each has <code>name</code>, <code>level</code>, <code>text</code>); the level table is in <code>progression</code>.</>} Keep the <code>id</code> to replace the book entry.</p>
                 <textarea className="json-editor" rows={22} value={json} onChange={(e) => setJson(e.target.value)} spellCheck={false} />
               </>
             )}
             {s && (
               <div className="editor-actions">
                 <button className="primary" onClick={save}>Save</button>
+                {s.id && <button onClick={copy}>Copy as new</button>}
                 {s.id && s._origin && s._origin !== 'book' && <button className="danger" onClick={remove}>{s._origin === 'edited' ? 'Back to book version' : 'Delete'}</button>}
                 {message && <span className="muted">{message}</span>}
               </div>

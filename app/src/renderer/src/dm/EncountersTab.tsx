@@ -131,7 +131,7 @@ function EnemyPicker({ monsters, onPick }: { monsters: MonsterStats[]; onPick: (
         <div className="enemy-menu" style={menuStyle}>
           {matches.map((m) => (
             <button key={m.id} className="link-row" onClick={() => { onPick(m, Math.max(1, count ?? 1)); setQuery(''); setOpen(false) }}>
-              <span className="chip">CR {m.cr}</span> {m.name} <span className="muted small">{m.creatureType} · AC {m.ac} · HP {m.hp?.average}</span>
+              <span className="chip">CR {m.cr}</span> {m.name} {m._origin !== 'book' && <span className="chip">homebrew</span>} <span className="muted small">{m.creatureType} · AC {m.ac} · HP {m.hp?.average}</span>
             </button>
           ))}
         </div>
@@ -183,7 +183,12 @@ export function EncountersTab() {
   const [naming, setNaming] = useState(false)
   const { prep, change, error, loaded } = useDmPrep()
 
-  useEffect(() => { void window.api.listMonsters().then((l) => setMonsters(l as MonsterStats[])).catch(() => setMonsters([])) }, [])
+  useEffect(() => {
+    const load = () => void window.api.listMonsters().then((l) => setMonsters(l as MonsterStats[])).catch(() => setMonsters([]))
+    load()
+    window.addEventListener('content-changed', load) // the content editor opens over this screen
+    return () => window.removeEventListener('content-changed', load)
+  }, [])
   useEffect(() => { void window.api.getEncounterXp().then(setXpTable).catch(() => setXpTable(null)) }, [])
   useEffect(() => {
     let stop = false

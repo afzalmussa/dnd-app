@@ -27,6 +27,7 @@ export interface MonsterStats {
   pb: number | null
   sections: Record<string, { name: string; text: string }[]>
   source: { page: number | null; flags: string[] }
+  _origin?: 'book' | 'edited' | 'user' // added by the app when book and homebrew entries are merged
 }
 
 export interface Combatant {

@@ -272,6 +272,7 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .link-row { display: block; width: 100%; text-align: left; background: none; border: none; color: inherit; padding: 0.2rem 0.3rem; cursor: pointer; }
 .link-row.on { background: var(--accent-soft); }
 .chip.warn { border-color: #e0b050; }
+.monster-entry { flex-wrap: nowrap; align-items: start; } .monster-entry textarea { flex: 1; }
 .json-editor { width: 100%; font-family: Consolas, monospace; font-size: 0.85em; }
 .editor-actions { display: flex; gap: 0.8rem; align-items: center; margin-top: 0.6rem; }
 
