@@ -3,8 +3,9 @@
 // never written to. An entry here with the same id as an imported one replaces it ("edited"); a new
 // id adds an entry ("homebrew"). Point the content folder at a shared Drive folder to share it.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parse, readText } from './dmPrep'
 import { loadSettings } from './settings'
 
 export const CONTENT_KINDS = ['spell', 'feat', 'item', 'class', 'subclass', 'species', 'background', 'monster'] as const
@@ -26,24 +27,36 @@ function fileFor(kind: ContentKind): string {
   return join(folder(), PACK_FILE[kind])
 }
 
+// Empty when there is no file. Throws when there is one that cannot be read, so a save never writes over it.
+function readEntries(file: string): any[] {
+  const text = readText(file)
+  if (text === null) return []
+  const data = parse(text)?.value
+  if (!Array.isArray(data)) throw new Error(`${file} cannot be read, so it was not changed. Wait for it to finish syncing, or repair or move it.`)
+  return data
+}
+
 export function loadUserEntries(kind: ContentKind): any[] {
   const file = fileFor(kind)
-  if (!existsSync(file)) return []
   try {
-    const data = JSON.parse(readFileSync(file, 'utf-8'))
-    return Array.isArray(data) ? data : []
+    return readEntries(file)
   } catch {
     return [] // a damaged file should not stop the app; the editor shows only the book entries
   }
 }
 
+function change(kind: ContentKind, id: string, add: object[]): void {
+  const file = fileFor(kind)
+  const entries = [...readEntries(file).filter((e) => e.id !== id), ...add]
+  writeFileSync(`${file}.tmp`, JSON.stringify(entries, null, 1), { encoding: 'utf-8', flush: true })
+  renameSync(`${file}.tmp`, file)
+}
+
 export function saveUserEntry(kind: ContentKind, entry: { id: string }): void {
   if (!entry.id || typeof entry.id !== 'string') throw new Error('The entry needs an id.')
-  const entries = loadUserEntries(kind).filter((e) => e.id !== entry.id)
-  entries.push(entry)
-  writeFileSync(fileFor(kind), JSON.stringify(entries, null, 1), 'utf-8')
+  change(kind, entry.id, [entry])
 }
 
 export function deleteUserEntry(kind: ContentKind, id: string): void {
-  writeFileSync(fileFor(kind), JSON.stringify(loadUserEntries(kind).filter((e) => e.id !== id), null, 1), 'utf-8')
+  change(kind, id, [])
 }

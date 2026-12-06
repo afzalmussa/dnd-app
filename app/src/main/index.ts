@@ -20,7 +20,7 @@ import {
 } from './characterFiles'
 import { getClassData, getEncounterXp, listBackgrounds, listBeasts, listConditions, listFeats, listInfusions, listItems, listSpecies, listSpells, mergedContent } from './dataPack'
 import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
-import { getCampaign, listParty, setCampaign } from './party'
+import { advanceCampaign, getCampaign, listParty, setCampaign } from './party'
 import { getDmPrep, saveDmPrep } from './dmPrep'
 import type { DmPrep } from '../shared/rules/dmPrep'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
@@ -103,6 +103,7 @@ function registerHandlers(): void {
   ipcMain.handle('setRole', (_e, role: 'player' | 'dm') => saveSettings({ role: PLAYER_EDITION ? 'player' : role }))
   ipcMain.handle('getCampaign', () => getCampaign())
   ipcMain.handle('setCampaign', (_e, change: Partial<Campaign>) => setCampaign(change))
+  ipcMain.handle('advanceCampaign', (_e, by: number) => advanceCampaign(by))
   ipcMain.handle('listParty', () => listParty())
   // The window names the campaign it opened with, so one campaign's prep is never read into or saved over another's.
   const sameCampaign = (id: string) => { if (id !== activeCampaignId()) throw new Error('The campaign has changed.') }

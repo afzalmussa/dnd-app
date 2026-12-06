@@ -28,7 +28,7 @@ export function monsterUses(m: MonsterStats, inLair: boolean): MonsterUse[] {
     const label = name.replace(note, '')
     const day = note.match(/(\d+)\/Day(?:, or (\d+)\/Day in Lair)?/i)
     if (day) uses.push({ key: name, label, kind: 'perDay', max: pick(day[1], day[2]), recharge: null })
-    const re = note.match(/Recharge (?:(\d)(?:\s*[–-]\s*(\d))?|after a Short or Long Rest)/i)
+    const re = note.match(/Recharge (?:(\d)(?:\s*[–—-]\s*(\d))?|after a Short or Long Rest)/i)
     if (re) uses.push({ key: name, label, kind: 'recharge', max: 1, recharge: re[1] ? (re[2] ? `${re[1]}–${re[2]}` : re[1]) : AFTER_REST })
   }
   return uses

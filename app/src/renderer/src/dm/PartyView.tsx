@@ -38,9 +38,9 @@ export function PartyView({ onClose }: { onClose: () => void }) {
     if (next) void refresh()
   }
 
-  async function save(change: () => Promise<Partial<Campaign>> | Partial<Campaign>): Promise<boolean> {
+  async function save(write: () => Promise<void>): Promise<boolean> {
     try {
-      await window.api.setCampaign(await change())
+      await write()
       setError('')
       await refresh()
       return true
@@ -50,11 +50,12 @@ export function PartyView({ onClose }: { onClose: () => void }) {
     }
   }
 
-  // Read again first: the screen's copy is empty if the file was half synced at the last refresh.
-  const advance = (by: number) => save(async () => ({ gameMinutes: ((await window.api.getCampaign())?.gameMinutes ?? 0) + by }))
+  const set = (change: Partial<Campaign>) => save(() => window.api.setCampaign(change))
+  // Main adds to the file's time: the screen's copy may be old, or empty if the file was half synced.
+  const advance = (by: number) => save(() => window.api.advanceCampaign(by))
 
   async function saveWeather() {
-    if (weather !== null && (await save(() => ({ weather })))) setWeather(null)
+    if (weather !== null && (await set({ weather }))) setWeather(null)
   }
 
   return (
@@ -76,7 +77,7 @@ export function PartyView({ onClose }: { onClose: () => void }) {
               <NumberInput value={minutes} min={0} onChange={setMinutes} />
               <span className="muted small">min</span>
               <button className="small" onClick={() => advance(minutes ?? 0)}>Advance</button>
-              <button className="small" onClick={() => save(() => ({ gameMinutes: 0 }))} title="Back to Day 1, 00:00">Reset</button>
+              <button className="small" onClick={() => set({ gameMinutes: 0 })} title="Back to Day 1, 00:00">Reset</button>
             </>
           ) : <span className="muted small">Set this PC as the DM in Settings to move the clock.</span>}
         </div>
@@ -91,7 +92,7 @@ export function PartyView({ onClose }: { onClose: () => void }) {
             {editCalendar && (
               <CalendarForm
                 calendar={campaign?.calendar ?? null}
-                onSave={async (calendar) => { if (await save(() => ({ calendar }))) setEditCalendar(false) }}
+                onSave={async (calendar) => { if (await set({ calendar })) setEditCalendar(false) }}
               />
             )}
           </>

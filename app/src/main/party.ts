@@ -50,10 +50,25 @@ export function getCampaign(): Campaign | null {
 }
 
 // Only the DM's app writes the campaign file. It is saved in the save folder so a shared Drive folder carries it.
-export function setCampaign(change: Partial<Campaign>): void {
+function writeCampaign(change: (file: Record<string, unknown> | null, path: string) => Partial<Campaign>): void {
   if (loadSettings().role !== 'dm') throw new Error('Only the DM can change the campaign clock.')
   const path = join(getSaveFolder(), CAMPAIGN_FILE)
-  const next = mergeCampaign(readCampaignFile(path), change)
+  const file = readCampaignFile(path)
+  const next = mergeCampaign(file, change(file, path))
   writeFileSync(`${path}.tmp`, JSON.stringify(next, null, 2), { encoding: 'utf8', flush: true })
   renameSync(`${path}.tmp`, path)
+}
+
+export function setCampaign(change: Partial<Campaign>): void {
+  writeCampaign(() => change)
+}
+
+// Added to the time in the file as it is now, so two quick clicks both count.
+export function advanceCampaign(by: number): void {
+  if (!Number.isFinite(by)) throw new Error('Type how many minutes to advance.')
+  writeCampaign((file, path) => {
+    const now = file?.gameMinutes === undefined ? 0 : file.gameMinutes
+    if (!Number.isFinite(now)) throw new Error(`${path} has a game time that is not a number, so it was not changed. Repair it, or press Reset.`)
+    return { gameMinutes: (now as number) + by }
+  })
 }

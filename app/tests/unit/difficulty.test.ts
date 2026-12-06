@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rateEncounter, readEncounterXp, type EncounterXpTable } from '../../src/shared/rules/difficulty'
+import { countsLevel, rateEncounter, readEncounterXp, type EncounterXpTable } from '../../src/shared/rules/difficulty'
 
 // Made-up numbers, not from any book.
 const table: EncounterXpTable = {
@@ -38,6 +38,15 @@ describe('rateEncounter', () => {
   it('gives nothing for an empty party and keeps levels inside 1 to 20', () => {
     expect(rateEncounter(table, [], [100])).toBeNull()
     expect(rateEncounter(table, [0, 25], [100])!.thresholds[0].xp).toBe(10 + 200)
+  })
+})
+
+describe('party levels from odd sheets', () => {
+  it('rounds a fraction and does not count a level that is no number', () => {
+    const odd = [2.6, NaN, undefined, '3', Infinity] as number[]
+    expect(rateEncounter(table, odd, [100])).toEqual(rateEncounter(table, [3], [100]))
+    expect(rateEncounter(table, [NaN], [100])).toBeNull()
+    expect(odd.map(countsLevel)).toEqual([true, false, false, false, false])
   })
 })
 

@@ -91,3 +91,9 @@ describe('tracking uses in a fight', () => {
     expect(nextTurn(s).turn).toBe(1)
   })
 })
+
+describe('a recharge range typed with an em dash', () => {
+  it('is read like the others', () => {
+    expect(monsterUses(monster({ actions: [entry('Bite (Recharge 5—6)')] }), false)[0].recharge).toBe('5–6')
+  })
+})

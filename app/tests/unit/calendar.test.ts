@@ -66,6 +66,12 @@ describe('mergeCampaign', () => {
     expect(mergeCampaign(file, { calendar: null })).toEqual({ gameMinutes: 5, weather: 'Fog', extra: 1 })
     expect(() => mergeCampaign(file, { calendar: { ...calendar, day: 99 } })).toThrow()
   })
+  it('leaves a game time it cannot use as it is, unless the change sets one', () => {
+    expect(mergeCampaign({ gameMinutes: '90' }, { weather: 'Fog' })).toEqual({ gameMinutes: '90', weather: 'Fog' })
+    expect(mergeCampaign({ gameMinutes: '90' }, { calendar: null })).toEqual({ gameMinutes: '90' })
+    expect(mergeCampaign({ gameMinutes: '90' }, { gameMinutes: 0 })).toEqual({ gameMinutes: 0 })
+    expect(mergeCampaign(null, { weather: 'Fog' })).toEqual({ gameMinutes: 0, weather: 'Fog' })
+  })
   it('keeps a calendar in the file that this version cannot read', () => {
     expect(mergeCampaign({ gameMinutes: 1, calendar: { odd: true } }, { gameMinutes: 2 })).toEqual({ gameMinutes: 2, calendar: { odd: true } })
   })

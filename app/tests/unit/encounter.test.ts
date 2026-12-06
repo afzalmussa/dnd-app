@@ -85,3 +85,19 @@ describe('saved fights', () => {
     expect(new Set(enemies.map((c) => c.id)).size).toBe(2)
   })
 })
+
+describe('removing the creature whose turn it is', () => {
+  const spent = () => {
+    const s = addPlayer(addPlayer(addPlayer(emptyEncounter(), 'A', 20, 5, 10), 'B', 10, 5, 10), 'C', 5, 5, 10)
+    return { ...s, combatants: s.combatants.map((c) => ({ ...c, used: { legendary: 2, ward: 1 } })) }
+  }
+  it('refills the legendary uses of the creature that becomes current, and no others', () => {
+    const s = spent()
+    const next = removeCombatant(s, s.combatants[0].id)
+    expect(next.combatants.map((c) => c.used)).toEqual([{ legendary: 0, ward: 1 }, { legendary: 2, ward: 1 }])
+  })
+  it('refills nothing when another creature is removed', () => {
+    const s = spent()
+    expect(removeCombatant(s, s.combatants[2].id).combatants.map((c) => c.used?.legendary)).toEqual([2, 2])
+  })
+})

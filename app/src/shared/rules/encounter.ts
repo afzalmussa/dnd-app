@@ -92,14 +92,17 @@ export function turnOrder(state: EncounterState): Combatant[] {
     .map((x) => x.c)
 }
 
+// Legendary uses refill at the start of the creature's turn.
+const refillLegendary = (combatants: Combatant[], id: string | undefined): Combatant[] =>
+  combatants.map((c) => (c.id === id && c.used?.legendary ? { ...c, used: { ...c.used, legendary: 0 } } : c))
+
 // Moves to the next creature; after the last one a new round starts.
 export function nextTurn(state: EncounterState): EncounterState {
   const order = turnOrder(state)
   if (order.length === 0) return state
   const wraps = state.turn + 1 >= order.length
   const turn = wraps ? 0 : state.turn + 1
-  // Legendary uses refill at the start of the creature's turn.
-  const combatants = state.combatants.map((c) => (c.id === order[turn].id && c.used?.legendary ? { ...c, used: { ...c.used, legendary: 0 } } : c))
+  const combatants = refillLegendary(state.combatants, order[turn].id)
   return { combatants, turn, round: wraps ? state.round + 1 : state.round }
 }
 
@@ -120,7 +123,8 @@ export function removeCombatant(state: EncounterState, id: string): EncounterSta
   const combatants = state.combatants.filter((c) => c.id !== id)
   const after = turnOrder({ ...state, combatants })
   const turn = current && current !== id ? Math.max(0, after.findIndex((c) => c.id === current)) : Math.min(state.turn, Math.max(0, after.length - 1))
-  return { ...state, combatants, turn }
+  // Removing the current creature starts another one's turn.
+  return { ...state, combatants: current === id ? refillLegendary(combatants, after[turn]?.id) : combatants, turn }
 }
 
 // A fight kept for later: the enemies only, rested.

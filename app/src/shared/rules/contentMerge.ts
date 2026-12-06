@@ -13,3 +13,8 @@ export function mergeEntries<T extends { id: string }>(book: T[], mine: T[]): (T
   for (const e of mine) if (!bookIds.has(e.id)) out.push({ ...e, _origin: 'user' as const })
   return out
 }
+
+// The entry with the origin of the loaded entry that has its id, so Delete is only offered for that one.
+export function withOrigin(entry: Record<string, any>, loaded: Record<string, any>[]): Record<string, any> {
+  return { ...entry, _origin: loaded.find((e) => e.id === entry.id)?._origin }
+}

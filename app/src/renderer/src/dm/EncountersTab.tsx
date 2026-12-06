@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import { CONDITIONS } from '../../../shared/coreRules'
-import { rateEncounter, type EncounterXpTable } from '../../../shared/rules/difficulty'
+import { countsLevel, rateEncounter, type EncounterXpTable } from '../../../shared/rules/difficulty'
 import {
   addMonsters, addPlayer, changeHp, emptyEncounter, loadFight, nextTurn, removeCombatant, saveFight, totalXp, turnOrder,
   type Combatant, type EncounterState, type MonsterStats
@@ -153,7 +153,7 @@ function Difficulty({ table, levels, missing, enemyXp }: { table: EncounterXpTab
   return (
     <span className="small difficulty">
       {r ? <><strong>{r.band ?? `below ${table.bands[0]}`}</strong> · adjusted {r.adjusted.toLocaleString()} XP ({r.thresholds.slice(at, at + 2).map((t) => `${t.band} ${t.xp.toLocaleString()}`).join(', ')})</> : 'No difficulty: no party sheets'}
-      {missing.length > 0 && <span className="muted"> · not counted: {missing.map((n) => `${n} (no sheet)`).join(', ')}</span>}
+      {missing.length > 0 && <span className="muted"> · not counted: {missing.join(', ')}</span>}
       {table.ruleset === '2014' && <span className="muted"> · 2014 DMG numbers (the 2024 DMG is not imported)</span>}
     </span>
   )
@@ -202,7 +202,7 @@ export function EncountersTab({ onShowWiki }: { onShowWiki: () => void }) {
   const hasEnemies = state.combatants.some((c) => !c.player)
   const shown = view in VIEWS ? view : 'fight'
   const rating = (enemyXp: number[]) => xpTable !== undefined && <Difficulty table={xpTable} levels={players.flatMap((c) => live.get(c.name)?.level ?? [])}
-    missing={players.filter((c) => !live.has(c.name)).map((c) => c.name)} enemyXp={enemyXp} />
+    missing={players.filter((c) => !countsLevel(live.get(c.name)?.level)).map((c) => `${c.name} (${live.has(c.name) ? 'no level on the sheet' : 'no sheet'})`)} enemyXp={enemyXp} />
 
   function save(name: string) {
     const old = prep.encounters.find((s) => s.name.toLowerCase() === name.toLowerCase())

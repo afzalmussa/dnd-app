@@ -50,6 +50,7 @@ const api: AppApi = {
   setRole: (role) => ipcRenderer.invoke('setRole', role),
   getCampaign: () => ipcRenderer.invoke('getCampaign'),
   setCampaign: (change) => ipcRenderer.invoke('setCampaign', change),
+  advanceCampaign: (by) => ipcRenderer.invoke('advanceCampaign', by),
   listParty: () => ipcRenderer.invoke('listParty'),
   getDmPrep: () => ipcRenderer.invoke('getDmPrep', campaignId),
   saveDmPrep: (prep) => ipcRenderer.invoke('saveDmPrep', campaignId, prep),

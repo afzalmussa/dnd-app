@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeEntries } from '../../src/shared/rules/contentMerge'
+import { mergeEntries, withOrigin } from '../../src/shared/rules/contentMerge'
 
 describe('merging your content over the book', () => {
   const book = [{ id: 'spell.a', name: 'Book A' }, { id: 'spell.b', name: 'Book B' }]
@@ -13,5 +13,13 @@ describe('merging your content over the book', () => {
     expect(out).toHaveLength(3)
     expect(out[2]).toMatchObject({ id: 'spell.mine.user', _origin: 'user' })
     expect(book[0].name).toBe('Book A')
+  })
+})
+
+describe('an entry whose id may have been changed as JSON', () => {
+  const loaded = [{ id: 'a', _origin: 'edited' }, { id: 'b', _origin: 'user' }]
+  it('takes its origin from the loaded entry with that id, or none', () => {
+    expect(withOrigin({ id: 'b', _origin: 'edited' }, loaded)).toEqual({ id: 'b', _origin: 'user' })
+    expect(withOrigin({ id: 'new', _origin: 'edited' }, loaded)).toEqual({ id: 'new', _origin: undefined })
   })
 })

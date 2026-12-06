@@ -11,7 +11,9 @@ import { activeCampaignId } from './settings'
 
 export const prepFile = (dir: string, id: string): string => join(dir, `${id}.json`)
 
-export const activePrepFile = (): string => prepFile(join(app.getPath('userData'), 'dm-prep'), activeCampaignId())
+export const prepFolder = (): string => join(app.getPath('userData'), 'dm-prep')
+
+export const activePrepFile = (): string => prepFile(prepFolder(), activeCampaignId())
 
 // Null when there is no file. Any other read error is thrown, so a locked file is never taken for an empty one.
 export function readText(path: string): string | null {

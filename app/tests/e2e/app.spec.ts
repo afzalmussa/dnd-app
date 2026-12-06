@@ -122,9 +122,8 @@ test('a fight saved before the session is loaded later', async () => {
   await again.page.getByRole('button', { name: 'Settings' }).click()
   await again.page.getByRole('button', { name: 'Back up now' }).click()
   const backups = join(root, 'backups')
-  await expect.poll(() => readdirSync(backups).filter((f) => f.endsWith('.zip')).length).toBeGreaterThan(0)
-  const zip = readdirSync(backups).find((f) => f.endsWith('.zip'))!
-  expect(readFileSync(join(backups, zip)).includes('dm-prep/main.json')).toBe(true) // entry names are stored as plain text
+  // A start-up backup may already be there, and names only go to the minute: look in every zip. Entry names are stored as plain text.
+  await expect.poll(() => readdirSync(backups).some((f) => f.endsWith('.zip') && readFileSync(join(backups, f)).includes('dm-prep/main.json'))).toBe(true)
   await again.app.close()
 })
 
@@ -368,6 +367,14 @@ test('a book monster is copied, changed and fought', async () => {
   await editor.getByLabel('STR score').fill('18')
   await editor.getByLabel('Legendary uses', { exact: true }).fill('2')
   await editor.getByLabel('Actions name 1').fill('Smash (Recharge 5–6)')
+  // Text that is no number changes nothing: the old number comes back when the box is left.
+  for (const [label, before] of [['Legendary uses', '2'], ['STR save', '4'], ['HP average', '77']]) {
+    const box = editor.getByLabel(label, { exact: true })
+    await box.fill('')
+    await box.pressSequentially('1e')
+    await box.press('Tab')
+    await expect(box).toHaveValue(before)
+  }
   await page.screenshot({ path: 'test-results/monster-form.png' })
   await editor.getByRole('button', { name: 'Save' }).click()
   await expect(editor.getByText('Saved.')).toBeVisible()

@@ -1,8 +1,8 @@
 // The form for a homebrew or corrected monster. Anything without an input here is kept as it is,
 // and can be changed with Edit as JSON.
 
+import { useState } from 'react'
 import { ABILITIES, SECTIONS, legendaryUses, setScore, withLegendaryUses } from '../../../shared/rules/monsterForm'
-import { NumberInput } from '../common/Inputs'
 
 type Entry = Record<string, any>
 
@@ -10,9 +10,15 @@ const SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']
 
 // Passes the number on only when the box is left, so a half-typed or emptied box changes nothing:
 // an empty legendary box removes its line, and a half-typed score would drag the save with it.
+// Text that is no number also reads as empty, so it is thrown away and the old number shown again.
 function LeaveNumber({ value, onLeave, label, disabled }: { value: number | null; onLeave: (v: number | null) => void; label: string; disabled?: boolean }) {
-  return <input key={value ?? ''} type="number" className="num-input" aria-label={label} disabled={disabled} defaultValue={value ?? ''}
-    onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== value) onLeave(v) }} />
+  const [refused, setRefused] = useState(0) // a new key puts the box back
+  return <input key={`${refused}:${value ?? ''}`} type="number" className="num-input" aria-label={label} disabled={disabled} defaultValue={value ?? ''}
+    onBlur={(e) => {
+      if (e.target.validity.badInput) return setRefused(refused + 1)
+      const v = e.target.value === '' ? null : Number(e.target.value)
+      if (v !== value) onLeave(v)
+    }} />
 }
 
 export function MonsterForm({ m, onChange }: { m: Entry; onChange: (m: Entry) => void }) {
@@ -26,7 +32,7 @@ export function MonsterForm({ m, onChange }: { m: Entry; onChange: (m: Entry) =>
     <label className={wide ? 'wide' : ''}>{label}<input type="text" className="text-input" value={m[key] ?? ''} onChange={(e) => set((d) => { d[key] = nullable ? e.target.value || null : e.target.value })} /></label>
   )
   const number = (label: string, value: number | null | undefined, change: (d: Entry, v: number | null) => void) => (
-    <label>{label}<NumberInput value={value ?? null} onChange={(v) => set((d) => change(d, v))} /></label>
+    <label>{label}<LeaveNumber label={label} value={value ?? null} onLeave={(v) => set((d) => change(d, v))} /></label>
   )
   const hp = (d: Entry, change: Entry) => {
     const next = { average: null, dice: '', ...d.hp, ...change }

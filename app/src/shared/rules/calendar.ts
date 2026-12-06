@@ -67,7 +67,8 @@ export function campaignDate(c: Campaign | null, minutes: number): string {
 // What campaign.json should hold after a change: its current fields, known or not, with the change applied.
 export function mergeCampaign(raw: unknown, change: Partial<Campaign>): Record<string, unknown> {
   const next: Record<string, unknown> = { ...(raw as Record<string, unknown> | null) }
-  next.gameMinutes = Math.max(0, Math.floor(Number(change.gameMinutes ?? next.gameMinutes))) || 0
+  // A change that does not set the time leaves the file's value alone, even one that is no number.
+  if (change.gameMinutes != null || next.gameMinutes === undefined) next.gameMinutes = Math.max(0, Math.floor(Number(change.gameMinutes))) || 0
   if (typeof change.weather === 'string') {
     const weather = change.weather.trim().slice(0, MAX_WEATHER)
     if (weather) next.weather = weather

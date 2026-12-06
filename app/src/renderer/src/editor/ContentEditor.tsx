@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import type { ContentKind } from '../../../shared/api'
+import { withOrigin } from '../../../shared/rules/contentMerge'
 import { blankMonster, copyAsNew } from '../../../shared/rules/monsterForm'
 import { PLAYER_EDITION } from '../edition'
 import { MonsterForm } from './MonsterForm'
@@ -99,7 +100,7 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
     const entry = current()
     if (!entry) return
     if (on) setJson(JSON.stringify(entry, null, 2))
-    else setSelected({ ...entry, _origin: selected!._origin })
+    else setSelected(withOrigin(entry, entries)) // the id may have been changed in the JSON
     setAsJson(on)
     setMessage('')
   }
@@ -133,7 +134,12 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
     entry.kind = kind
     entry.source = { ...(entry.source ?? {}), flags: entry.source?.flags ?? [] }
     if (!entry.source.book) entry.source.book = 'user'
-    await window.api.saveContent(kind, entry)
+    try {
+      await window.api.saveContent(kind, entry)
+    } catch (error) {
+      setMessage(`Not saved: ${(error as Error).message}`)
+      return
+    }
     window.dispatchEvent(new Event('content-changed'))
     setMessage('Saved. It is used the next time a list or wizard loads.')
     await reload(entry.id)
@@ -143,7 +149,12 @@ export function ContentEditor({ onClose }: { onClose: () => void }) {
     if (!selected?.id) return
     const label = selected._origin === 'edited' ? 'Go back to the book version of this entry?' : 'Delete this homebrew entry?'
     if (!confirm(label)) return
-    await window.api.deleteContent(kind, selected.id)
+    try {
+      await window.api.deleteContent(kind, selected.id)
+    } catch (error) {
+      setMessage(`Not deleted: ${(error as Error).message}`)
+      return
+    }
     window.dispatchEvent(new Event('content-changed'))
     setMessage(selected._origin === 'edited' ? 'Back to the book version.' : 'Deleted.')
     await reload()

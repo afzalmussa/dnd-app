@@ -258,6 +258,7 @@ export interface AppApi {
   getCampaign(): Promise<Campaign | null>
   // Changes only the fields given. Refused when campaign.json exists but cannot be read.
   setCampaign(change: Partial<Campaign>): Promise<void>
+  advanceCampaign(by: number): Promise<void> // DM only
   // Reads every character file in the DM folder. Never writes to it.
   listParty(): Promise<import('./rules/party').PartyMember[]>
   // The DM's saved fights, tables and scenes for this campaign. Empty, and not saveable, in the players' build.

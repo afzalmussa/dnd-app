@@ -18,6 +18,9 @@ export interface Rating {
 }
 
 const isNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
+// A hand-edited sheet can give a level that is no number: that character is not counted.
+export const countsLevel = isNumber
+
 const rises = (list: number[]) => list.every((n, i) => i === 0 || n > list[i - 1])
 
 export function readEncounterXp(raw: unknown): EncounterXpTable | null {
@@ -40,9 +43,10 @@ export function readEncounterXp(raw: unknown): EncounterXpTable | null {
 }
 
 export function rateEncounter(table: EncounterXpTable, partyLevels: number[], enemyXp: number[]): Rating | null {
-  if (partyLevels.length === 0) return null
+  const party = partyLevels.filter(countsLevel).map((level) => Math.max(1, Math.min(20, Math.round(level))))
+  if (party.length === 0) return null
   const thresholds = table.bands.map((band, b) => ({
-    band, xp: partyLevels.reduce((sum, level) => sum + table.levels[Math.max(1, Math.min(20, level)) - 1][b], 0)
+    band, xp: party.reduce((sum, level) => sum + table.levels[level - 1][b], 0)
   }))
   const monsters = enemyXp.filter((xp) => xp > 0)
   const total = monsters.reduce((sum, xp) => sum + xp, 0)
@@ -50,7 +54,7 @@ export function rateEncounter(table: EncounterXpTable, partyLevels: number[], en
   if (table.multipliers && table.partyEdges && monsters.length > 0) {
     const ladder = [table.partyEdges.below, ...table.multipliers.map((m) => m.x), table.partyEdges.above]
     const row = table.multipliers.filter((m) => m.minMonsters <= monsters.length).length // 1-based, so it indexes the ladder
-    multiplier = ladder[row + (partyLevels.length < 3 ? 1 : partyLevels.length >= 6 ? -1 : 0)]
+    multiplier = ladder[row + (party.length < 3 ? 1 : party.length >= 6 ? -1 : 0)]
   }
   const adjusted = total * multiplier
   const band = thresholds.filter((t) => t.xp <= adjusted).pop()?.band ?? null
