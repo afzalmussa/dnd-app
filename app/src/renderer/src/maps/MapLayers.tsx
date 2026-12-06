@@ -76,7 +76,7 @@ export function MapLayers({ map, fogOpacity, highlight, children }: { map: Publi
           backgroundSize: `${size}px ${size}px`
         }} />}
         {map.templates.flatMap((t) => templateCells(asGame, { ...t, shown: true }).map((c) => (
-          <div key={`${t.id}:${c.col}:${c.row}`} style={{ ...cell(c.col, c.row), background: t.color, opacity: 0.4 }} />
+          <div key={`${t.id}:${c.col}:${c.row}`} className="map-template-cell" style={{ ...cell(c.col, c.row), background: t.color, opacity: 0.4 }} />
         )))}
         {map.tokens.map((t) => (
           <div key={t.id} className="map-token" title={t.label} style={{
@@ -86,7 +86,7 @@ export function MapLayers({ map, fogOpacity, highlight, children }: { map: Publi
           }}>{t.label}</div>
         ))}
         <Fog map={map} opacity={fogOpacity} />
-        {highlight?.map((c) => <div key={`h${c.col}:${c.row}`} style={{ ...cell(c.col, c.row), outline: `${2 * line}px solid #ffd54a`, outlineOffset: -2 * line }} />)}
+        {highlight?.map((c) => <div key={`h${c.col}:${c.row}`} className="map-template-hl" style={{ ...cell(c.col, c.row), outline: `${2 * line}px solid #ffd54a`, outlineOffset: -2 * line }} />)}
         {map.pins.map((p) => (
           <div key={p.id} className="map-pin" style={{
             position: 'absolute', left: p.x * width, top: p.y * height, transform: `translate(-50%, -100%) scale(${1 / (fit.scale || 1)})`, transformOrigin: '50% 100%',

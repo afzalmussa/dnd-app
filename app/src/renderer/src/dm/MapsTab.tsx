@@ -6,19 +6,21 @@ import { useState } from 'react'
 import type { ScreenSetting } from '../../../shared/rules/dmPrep'
 import type { EncounterState } from '../../../shared/rules/encounter'
 import {
-  addToken, editToken, gridDims, MAP_LIMITS, newMap, removeToken, revealAll, setGrid,
-  type GameMap, type Grid, type MapImageRef, type Token
+  addToken, editTemplate, editToken, gridDims, MAP_LIMITS, newMap, removeTemplate, removeToken, revealAll, setGrid,
+  type GameMap, type Grid, type MapImageRef, type Template, type TemplateShape, type Token
 } from '../../../shared/rules/maps'
 import type { PartyMember } from '../../../shared/rules/party'
 import { NameDialog } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
-import { MapEditor, type MapTool } from './MapEditor'
+import { MapEditor, type MapTool, type TemplateSpec } from './MapEditor'
 import { useDmPrep } from './prepStore'
 import { useDraft } from './useDraft'
 
 const BLANK: ScreenSetting = { show: { kind: 'blank' }, initiative: false, enemyNames: false }
 const COLORS = ['#d9534f', '#f0ad4e', '#f7e34c', '#5cb85c', '#2fa4a9', '#428bca', '#9b59b6', '#8a8a8a']
-const TOOLS: [MapTool, string][] = [['move', 'Move'], ['reveal', 'Reveal'], ['hide', 'Hide']]
+const TOOLS: [MapTool, string][] = [['move', 'Move'], ['reveal', 'Reveal'], ['hide', 'Hide'], ['measure', 'Measure'], ['template', 'Template']]
+const SHAPES: [TemplateShape, string][] = [['sphere', 'Sphere or cylinder'], ['cube', 'Cube'], ['cone', 'Cone'], ['line', 'Line']]
+const shapeName = (s: TemplateShape) => SHAPES.find(([id]) => id === s)![1]
 
 // The first cell not under any token, so new tokens do not pile up.
 function freeCell(map: GameMap): { col: number; row: number } {
@@ -88,6 +90,8 @@ export function MapsTab({ state, party }: { state: EncounterState; party: PartyM
   const [naming, setNaming] = useState<{ image: MapImageRef } | 'rename' | null>(null)
   const [message, setMessage] = useState('')
   const [gridMessage, setGridMessage] = useState('')
+  const [spec, setSpec] = useState<TemplateSpec>({ shape: 'sphere', feet: 20, color: COLORS[0] })
+  const [feetText, setFeetText] = useState('20')
 
   const maps = prep.maps ?? []
   const map = maps.find((m) => m.id === chosen) ?? maps[0]
@@ -181,8 +185,36 @@ export function MapsTab({ state, party }: { state: EncounterState; party: PartyM
               <label className="checkbox"><input type="checkbox" checked={map.fog.on} onChange={(e) => update(map.id, (m) => ({ ...m, fog: { ...m.fog, on: e.target.checked } }))} /> Fog</label>
               <button className="primary small" disabled={onScreen} onClick={() => showOnScreen(map)}>{onScreen ? 'On screen' : 'Show on screen'}</button>
             </div>
-            <MapEditor key={map.id} map={map} tool={tool} selected={selected} onSelect={setSelected} onChange={(m) => update(m.id, () => m)} />
+            <MapEditor key={map.id} map={map} tool={tool} template={spec} selected={selected} onSelect={setSelected} onChange={(m) => update(m.id, () => m)} />
             <p className="muted small">Scroll to zoom, drag with the right button to move the view. Fogged cells are dimmed here and black on the screen; dashed tokens are hidden from the screen.</p>
+            <div className="box map-panel">
+              <h4>Templates</h4>
+              <div className="play-controls">
+                <label>Shape
+                  <select value={spec.shape} onChange={(e) => setSpec({ ...spec, shape: e.target.value as TemplateShape })}>
+                    {SHAPES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <label>Size (ft)
+                  <input type="number" className="num-input" min={5} max={MAP_LIMITS.templateFeet} value={feetText}
+                    onChange={(e) => { setFeetText(e.target.value); const n = Number(e.target.value); if (e.target.value.trim() !== '' && n >= 5 && n <= MAP_LIMITS.templateFeet) setSpec({ ...spec, feet: n }) }}
+                    onBlur={() => setFeetText(String(spec.feet))} />
+                </label>
+                <span className="swatches" role="group" aria-label="Template colour">
+                  {COLORS.map((c) => <button key={c} className={`swatch ${c === spec.color ? 'on' : ''}`} style={{ background: c }} aria-label={`Template colour ${c}`} aria-pressed={c === spec.color} onClick={() => setSpec({ ...spec, color: c })} />)}
+                </span>
+              </div>
+              <p className="muted small">Choose the Template tool, click the point of origin and drag to aim; letting go adds it.</p>
+              <div className="token-list">
+                {map.templates.map((t: Template) => (
+                  <div key={t.id} className="play-controls template-row">
+                    <span className="swatch" style={{ background: t.color }} /> <span>{shapeName(t.shape)}, {t.feet} ft</span>
+                    <label className="checkbox"><input type="checkbox" checked={t.shown} onChange={(e) => { const shown = e.target.checked; update(map.id, (m) => editTemplate(m, t.id, { shown })) }} /> Shown on screen</label>
+                    <button className="small danger" onClick={() => update(map.id, (m) => removeTemplate(m, t.id))}>Remove</button>
+                  </div>
+                ))}
+              </div>
+            </div>
             <div className="box map-panel">
               <h4>Grid</h4>
               <div className="play-controls">
