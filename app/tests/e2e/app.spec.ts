@@ -1,5 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execSync } from 'node:child_process'
+import { request as httpRequest } from 'node:http'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -2101,6 +2102,124 @@ test('the link stays on the Wiki and ends when another character is opened, or t
   await dm.page.getByRole('button', { name: 'Settings' }).click()
   await dm.page.getByLabel('Player').click() // the setting is saved before the radio changes
   await expect(player.page.locator('.live-status')).toHaveText('Not connected: The DM closed the table.')
+  await player.app.close()
+  await dm.app.close()
+})
+
+// A stage 4a player (protocol 1) is told to update, whatever the code.
+test('a stage 4a player is refused', async () => {
+  const { app, page } = await launch('dm', seedRogue)
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  const { address } = await openTable(page)
+  const [host, port] = address.split(':')
+  const reply = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const body = JSON.stringify({ protocol: 1, code: 'AAAA-AAAA', characterId: 'e2emaprogue' })
+    const req = httpRequest({ host, port: Number(port), path: '/v1/join', method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } }, (res) => {
+      let text = ''
+      res.on('data', (c) => (text += c))
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text }))
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+  expect(reply.status).toBe(400)
+  expect(reply.body).toContain('Update Heroes Toolbox / DMs Toolbox so both match.')
+  await app.close()
+})
+
+// A 1000 x 600 test picture: left half red, right half blue.
+const redBluePng = (app: ElectronApplication) => app.evaluate(({ nativeImage }) => {
+  const b = Buffer.alloc(1000 * 600 * 4)
+  for (let i = 0; i < 1000 * 600; i++) { const x = i % 1000; b.set(x < 500 ? [0, 0, 255, 255] : [255, 0, 0, 255], i * 4) } // BGRA
+  return [...nativeImage.createFromBitmap(b, { width: 1000, height: 600 }).toPNG()]
+})
+// The picture the player page shows, read back at the middle of a grid cell (20 px cells on a 1000 x 600 map).
+const playerPixel = (page: Page, col: number, row: number) => page.locator('.player-map img').evaluate((el, [c, r]) => {
+  const img = el as HTMLImageElement
+  const canvas = document.createElement('canvas')
+  canvas.width = img.naturalWidth; canvas.height = img.naturalHeight
+  const g = canvas.getContext('2d')!
+  g.drawImage(img, 0, 0)
+  return [...g.getImageData(Math.floor(((c + 0.5) * 20 * img.naturalWidth) / 1000), Math.floor(((r + 0.5) * 20 * img.naturalHeight) / 600), 1, 1).data]
+}, [col, row])
+const rogueCell = (root: string) => { const t = prepOf(root).maps[0].tokens.find((x: { label: string }) => x.label === 'Test Rogue'); return [t.col, t.row] }
+
+test('a player sees only the revealed part of a shared map and moves their own token', async () => {
+  test.setTimeout(240_000)
+  const dm = await launch('dm', (r) => { writeFileSync(join(r, 'characters', ROGUE_FILE), JSON.stringify(liveRogue)) })
+  const file = join(dm.root, 'cellar.png')
+  writeFileSync(file, Buffer.from(await redBluePng(dm.app)))
+  await pickFile(dm.app, file)
+  await openMaps(dm.page)
+  await dm.page.getByRole('button', { name: 'New map…' }).click()
+  await dm.page.getByLabel('Map name').fill('Test cellar')
+  await dm.page.getByLabel('Map name').press('Enter')
+  await expect(dm.page.locator('.maps-list .link-row', { hasText: 'Test cellar' })).toBeVisible()
+  await expect(dm.page.getByLabel('Cell size')).toHaveValue('20')
+  await expect(async () => {
+    await dm.page.getByRole('button', { name: 'Add party' }).click()
+    await expect(dm.page.locator('.token-list .link-row', { hasText: 'Test Rogue' })).toBeVisible({ timeout: 500 })
+  }).toPass()
+  await dm.page.getByRole('button', { name: 'Add token' }).click()
+  await dm.page.getByLabel('Label', { exact: true }).fill('SECRET-CRATE')
+  await dm.page.getByLabel('Hidden').check()
+  await expect(dm.page.locator('.token-list .link-row', { hasText: 'SECRET-CRATE' })).toContainText('hidden')
+  await dm.page.getByRole('button', { name: 'Reveal', exact: true }).click()
+  await dragCells(dm.page, [0, 0], [24, 29])
+  const shared = dm.page.getByLabel('Shared with players')
+  await shared.check()
+  const moveBox = dm.page.getByLabel('Players can move their tokens')
+  await expect(moveBox).toBeEnabled()
+  await moveBox.check()
+  await dm.page.getByRole('button', { name: 'Move', exact: true }).click()
+  expect(rogueCell(dm.root)).toEqual([0, 0])
+
+  const { address, code } = await openTable(dm.page)
+  const player = await launch('player', (r) => writeFileSync(join(r, 'characters', ROGUE_FILE), JSON.stringify(liveRogue)), 'Test Rogue', playerBuild())
+  await player.page.getByRole('tab', { name: 'Party' }).click()
+  await joinAs(player.page, address, code)
+  const map = player.page.locator('.party-map')
+
+  await expect(map.locator('img')).toBeVisible()
+
+  const sees = async (col: number, row: number) => (await expect.poll(() => playerPixel(player.page, col, row)).toBeTruthy(), await playerPixel(player.page, col, row))
+  await expect.poll(async () => (await sees(5, 5))[0]).toBeGreaterThan(200)
+  for (const [c, r] of [[5, 5], [12, 20]]) { const p = await sees(c, r); expect(p[0]).toBeGreaterThan(200); expect(p[2]).toBeLessThan(60) }
+  for (const [c, r] of [[30, 5], [45, 25]]) expect((await sees(c, r)).slice(0, 3).every((v) => v < 40)).toBe(true)
+  for (let c = 25; c < 50; c += 4) for (let r = 0; r < 30; r += 7) expect((await sees(c, r))[2]).toBeLessThanOrEqual(100)
+  const text = await player.page.locator('body').innerText()
+  expect(text).not.toContain('SECRET-CRATE')
+  expect(text).not.toContain('Test cellar')
+  expect(await player.page.content()).not.toContain('SECRET-CRATE')
+
+  // The Rogue is at (0,0); two cells right.
+  await dragCells(player.page, [0, 0], [2, 0])
+  await expect.poll(() => rogueCell(dm.root), { timeout: 5000 }).toEqual([2, 0])
+  await expect(player.page.locator('.map-own-ring')).toHaveCount(1)
+  await expect(async () => {
+    const ring = (await player.page.locator('.map-own-ring').boundingBox())!
+    const want = await cellAt(player.page, 2, 0)
+    expect(Math.abs(ring.x + ring.width / 2 - want.x)).toBeLessThan(6)
+  }).toPass()
+
+  await dragCells(player.page, [2, 0], [30, 0])
+  await expect(player.page.getByRole('alert').filter({ hasText: 'You cannot move into the fog' })).toBeVisible()
+  expect(rogueCell(dm.root)).toEqual([2, 0])
+
+  await openMaps(dm.page)
+  await moveBox.uncheck()
+  await expect(async () => {
+    await dragCells(player.page, [2, 0], [4, 0])
+    await expect(player.page.getByRole('alert').filter({ hasText: 'The DM has locked movement' })).toBeVisible({ timeout: 500 })
+  }).toPass()
+  expect(rogueCell(dm.root)).toEqual([2, 0])
+
+  await dm.page.getByRole('button', { name: 'Reveal', exact: true }).click()
+  await dragCells(dm.page, [25, 0], [49, 29])
+  await expect.poll(async () => (await sees(30, 5))[2], { timeout: 10_000 }).toBeGreaterThan(200)
+
+  await shared.uncheck()
+  await expect(map).toHaveCount(0)
   await player.app.close()
   await dm.app.close()
 })
