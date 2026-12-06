@@ -126,7 +126,7 @@ export function applyGift(c: CharacterFile, gift: Gift): boolean {
   if (gift.kind === 'item') {
     c.inventory.push({ ...gift.item, id: newId(), equipped: false, attuned: false })
   } else if (gift.kind === 'coins') {
-    for (const k of DENOMINATIONS) c.coins[k] = (c.coins[k] || 0) + gift.coins[k]
+    for (const k of DENOMINATIONS) c.coins[k] = (Number(c.coins[k]) || 0) + gift.coins[k]
   } else if (!c.state.conditions.includes(gift.condition)) {
     c.state.conditions.push(gift.condition)
   }

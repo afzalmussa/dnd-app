@@ -33,7 +33,7 @@ export function parse(text: string): { value: unknown } | null {
   }
 }
 
-function damagedName(path: string): string {
+export function damagedName(path: string): string {
   let time = Date.now()
   const name = () => path.replace(/\.json$/, `.damaged-${time}.json`)
   while (existsSync(name())) time++

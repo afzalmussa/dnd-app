@@ -127,6 +127,13 @@ describe('applying a gift to a sheet', () => {
     expect(c.state.conditions).toEqual(['Poisoned'])
   })
 
+  it('adds numbers to coins a hand edit left as text', () => {
+    const c = createBlankCharacter()
+    Object.assign(c.coins, { gp: '5', sp: 'lots' })
+    applyGift(c, { id: 'a', kind: 'coins', coins: coins({ gp: 10, sp: 2 }) })
+    expect(c.coins).toEqual(coins({ gp: 15, sp: 2 }))
+  })
+
   it('remembers the newest 200 ids', () => {
     const c = createBlankCharacter()
     expect(c.liveGifts).toBeUndefined()

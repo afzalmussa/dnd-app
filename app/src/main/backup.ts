@@ -1,11 +1,12 @@
-// Backs up this PC's characters, corrections, notes and DM prep into one zip in a folder you choose
+// Backs up this PC's characters, corrections, notes and DM prep and live table files into one zip in a folder you choose
 // (normally a Google Drive folder). The newest 15 backups are kept. To restore, unzip a backup and copy
-// the folders back to where Settings says they live; dm-prep goes into the app's data folder, with the app closed.
+// the folders back to where Settings says they live; dm-prep and live go into the app's data folder, with the app closed.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BackupSummary } from '../shared/api'
 import { prepFolder } from './dmPrep'
+import { liveFolder } from './live/store'
 import { loadSettings, saveSettings } from './settings'
 import { buildZip, type ZipEntry } from './zip'
 
@@ -29,6 +30,7 @@ export function runBackup(): BackupSummary {
   collect(s.contentFolder, 'user-content', entries)
   collect(s.notesFolder, 'notes', entries)
   collect(prepFolder(), 'dm-prep', entries) // every campaign, damaged copies included
+  collect(liveFolder(), 'live', entries) // party stash and gifts, likewise
   mkdirSync(s.backupFolder, { recursive: true })
   const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '')
   const file = join(s.backupFolder, `${PREFIX}${stamp}.zip`)
