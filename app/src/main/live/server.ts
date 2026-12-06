@@ -15,6 +15,8 @@ const ADDRESS_WINDOW = 10 * MINUTE
 const ADDRESS_WAIT = 5 * MINUTE
 const SERVER_FAILS = 30 // wrong codes since the code was made before all joins stop
 const KEEP_ALIVE = 20_000
+const MAX_BUFFERED = 2 * LIMITS.event // unsent bytes a stream may hold before it is dropped (a reader that stopped reading)
+const MAX_PER_ADDRESS = 14 // open connections from one address: a join, a stream and a few sends fit easily
 
 export function bindTarget(env: NodeJS.ProcessEnv): { host: string; ports: number[] } {
   if (env.DND_LIVE_TEST_LOOPBACK === '1') return { host: '127.0.0.1', ports: [0] }
@@ -36,6 +38,8 @@ export interface LiveServerDeps {
   allowAddress?(ip: string): boolean
   now?(): number
   newId?(): string
+  maxBuffered?: number
+  maxPerAddress?: number
 }
 
 export interface LiveSessionInfo { characterId: string; name: string; address: string; streaming: boolean }
@@ -57,7 +61,7 @@ interface Session {
   characterId: string
   name: string
   address: string
-  stream: { res: ServerResponse; sent: Set<string> } | null
+  stream: { res: ServerResponse; sent: Set<string>; lastView: string } | null
 }
 
 class Refused extends Error {
@@ -112,14 +116,23 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
   const allow = deps.allowAddress ?? isPrivateAddress
   const now = deps.now ?? Date.now
   const newId = deps.newId ?? randomUUID
+  const maxBuffered = deps.maxBuffered ?? MAX_BUFFERED
+  const maxPerAddress = deps.maxPerAddress ?? MAX_PER_ADDRESS
+  const connections = new Map<string, number>()
   let code = makeJoinCode()
   let serverFails = 0
   const addressFails = new Map<string, number[]>()
   const sessions = new Map<string, Session>()
 
-  const send = (s: Session, message: ServerMessage): void => {
-    s.stream?.res.write(`data: ${JSON.stringify(message)}\n\n`)
+  // A stream that is not being read is dropped; the session stays, so the player's app reconnects.
+  function write(s: Session, text: string): void {
+    const res = s.stream?.res
+    if (!res || res.destroyed) return
+    res.write(text)
+    if (res.writableLength > maxBuffered) res.destroy()
   }
+
+  const send = (s: Session, message: ServerMessage): void => write(s, `data: ${JSON.stringify(message)}\n\n`)
 
   // A fresh view to every open stream, then each gift that stream has not had yet.
   function push(): void {
@@ -133,9 +146,13 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     const names = [...sessions.values()].map((s) => s.name)
     for (const s of sessions.values()) {
       if (!s.stream) continue
-      send(s, { type: 'view', view: playerView(prep, live, s.name, names) })
+      const view = JSON.stringify({ type: 'view', view: playerView(prep, live, s.name, names) })
+      if (view !== s.stream.lastView) {
+        s.stream.lastView = view
+        write(s, `data: ${view}\n\n`)
+      }
       for (const gift of pendingFor(live, s.characterId)) {
-        if (s.stream.sent.has(gift.id)) continue
+        if (!s.stream || s.stream.sent.has(gift.id)) continue
         s.stream.sent.add(gift.id)
         send(s, { type: 'gift', gift })
       }
@@ -155,8 +172,12 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
   }
 
   function addressBlocked(address: string): boolean {
-    const recent = (addressFails.get(address) ?? []).filter((t) => now() - t < ADDRESS_WINDOW)
-    addressFails.set(address, recent)
+    for (const [a, times] of addressFails) { // forget old failures, so the map stays small
+      const recent = times.filter((t) => now() - t < ADDRESS_WINDOW)
+      if (recent.length) addressFails.set(a, recent)
+      else addressFails.delete(a)
+    }
+    const recent = addressFails.get(address) ?? []
     return recent.length >= ADDRESS_FAILS && now() - recent[recent.length - 1] < ADDRESS_WAIT
   }
 
@@ -175,7 +196,7 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     if (addressBlocked(address)) throw new Refused(429, 'Too many wrong codes. Wait 5 minutes.')
     if (!same(normalizeCode(request.code), code)) {
       serverFails++
-      addressFails.get(address)!.push(now())
+      addressFails.set(address, [...(addressFails.get(address) ?? []), now()])
       throw new Refused(401, 'That code is wrong.')
     }
     const name = deps.party().get(request.characterId)
@@ -192,7 +213,7 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     const s = authorize(req, address)
     s.stream?.res.end()
     res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'text/event-stream' })
-    const stream = { res, sent: new Set<string>() }
+    const stream = { res, sent: new Set<string>(), lastView: '' }
     s.stream = stream
     res.on('close', () => {
       if (s.stream !== stream) return
@@ -212,19 +233,19 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
       changedSessions()
       return
     }
-    if (msg.type === 'ack') {
-      deps.mutate((d) => d.gifts.some((g) => g.characterId === s.characterId && g.status === 'pending' && msg.giftIds.includes(g.id))
+    const changed = msg.type === 'ack'
+      ? deps.mutate((d) => d.gifts.some((g) => g.characterId === s.characterId && g.status === 'pending' && msg.giftIds.includes(g.id))
         ? markDelivered(d, s.characterId, msg.giftIds)
         : null)
-    } else if (!deps.mutate((d) => claimItem(d, msg.stashItemId, s.characterId, newId(), now()))) {
-      throw new Refused(409, 'Someone else took that.')
-    }
+      : deps.mutate((d) => claimItem(d, msg.stashItemId, s.characterId, newId(), now()))
+    if (!changed && msg.type === 'claim') throw new Refused(409, 'Someone else took that.')
     reply(res, 200, { ok: true })
-    changedSessions()
+    if (changed) changedSessions() // a message that changed nothing pushes nothing
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const address = req.socket.remoteAddress ?? ''
+    req.socket.setTimeout(0)
     try {
       // A browser always sends one of these, so no web page can reach the table.
       if (req.headers.origin !== undefined || req.headers['sec-fetch-site'] !== undefined) throw new Refused(403, 'Browsers cannot join.')
@@ -244,10 +265,21 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     }
   }
 
-  const server = createServer({ maxHeaderSize: 8192, requestTimeout: 10_000, headersTimeout: 5_000 }, (req, res) => void handle(req, res))
+  // Node checks the timeouts every connectionsCheckingInterval (30 s by default), so 1 s makes them hold.
+  const server = createServer({ maxHeaderSize: 8192, requestTimeout: 10_000, headersTimeout: 5_000, connectionsCheckingInterval: 1_000 }, (req, res) => void handle(req, res))
   server.maxConnections = 40
   server.on('connection', (socket) => {
-    if (!allow(socket.remoteAddress ?? '')) socket.destroy()
+    const address = socket.remoteAddress ?? ''
+    const open = connections.get(address) ?? 0
+    if (!allow(address) || open >= maxPerAddress) return void socket.destroy()
+    connections.set(address, open + 1)
+    // headersTimeout only starts at the first byte, so a silent connection is closed here; handle() clears it.
+    socket.setTimeout(5_000, () => socket.destroy())
+    socket.on('close', () => {
+      const left = (connections.get(address) ?? 1) - 1
+      if (left > 0) connections.set(address, left)
+      else connections.delete(address)
+    })
   })
 
   for (const [i, port] of deps.ports.entries()) {
@@ -266,7 +298,7 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
   }
 
   const keepAlive = setInterval(() => {
-    for (const s of sessions.values()) s.stream?.res.write(': keep-alive\n\n')
+    for (const s of sessions.values()) write(s, ': keep-alive\n\n')
   }, KEEP_ALIVE)
   keepAlive.unref()
 

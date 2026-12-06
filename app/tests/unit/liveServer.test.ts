@@ -1,5 +1,5 @@
 import { request } from 'node:http'
-import { createServer as createNetServer } from 'node:net'
+import { connect as connectSocket, createServer as createNetServer, type Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { bindTarget, createLiveServer, type LiveServer, type LiveServerDeps } from '../../src/main/live/server'
 import { emptyPrep, type DmPrep } from '../../src/shared/rules/dmPrep'
@@ -203,8 +203,11 @@ describe('live table server', () => {
     expect(view).toMatchObject({ type: 'view', view: { you: 'Test Rogue', players: ['Test Rogue'] } })
     expect(await events.next()).toEqual({ type: 'gift', gift: { id: 'g1', kind: 'condition', condition: 'Prone' } })
     expect(server!.sessions()[0].streaming).toBe(true)
+    server!.changed() // nothing changed: no frame at all
+    live = stashAdd(live, { item: rope }, 's1')
     server!.changed()
-    expect((await events.next()).type).toBe('view') // g1 is not sent twice on one stream
+    expect((await events.next()).view.stash.items).toHaveLength(1) // and g1 is not sent twice on one stream
+    expect(events.raw().match(/"type":"view"/g)).toHaveLength(2)
     expect(events.raw()).not.toContain('g2')
   })
 
@@ -265,6 +268,81 @@ describe('live table server', () => {
     const probe = createNetServer()
     await new Promise<void>((resolve, reject) => probe.once('error', reject).listen(port, '127.0.0.1', resolve))
     await new Promise((r) => probe.close(r))
+  })
+
+  it('a message that changes nothing pushes nothing', async () => {
+    let changes = 0
+    await start({ onChange: () => changes++ })
+    const session = await joined('c1')
+    const events = await openEvents(session)
+    await events.next()
+    const before = { changes, raw: events.raw() }
+    live = { ...live, gifts: [] }
+    for (let i = 0; i < 20; i++) expect((await send(session, { type: 'ack', giftIds: ['nope'] })).status).toBe(200)
+    expect((await send(session, { type: 'claim', stashItemId: 'gone' })).status).toBe(409)
+    expect(changes).toBe(before.changes)
+    expect(events.raw()).toBe(before.raw)
+  })
+
+  it('a stream whose reader stopped reading is dropped, and the session can open a new one', async () => {
+    const quests = Array.from({ length: 100 }, (_, i) => ({ id: `q${i}`, title: 'Q', status: 'active' as const, revealed: true, text: 'x'.repeat(2000), dmNotes: '' }))
+    prep = { ...emptyPrep(), quests }
+    await start({ maxBuffered: 1024 * 1024 }) // above one view (about 200 KB)
+    const session = await joined('c1')
+    await new Promise<void>((resolve, reject) => {
+      request({ host: '127.0.0.1', port: server!.port, path: '/v1/events', headers: auth(session), agent: false }, (res) => {
+        res.pause() // never reads
+        resolve()
+      }).on('error', () => {}).end()
+      setTimeout(() => reject(new Error('no stream')), 2000)
+    })
+    for (let i = 0; i < 400 && server!.sessions()[0].streaming; i++) {
+      prep = { ...prep, quests: quests.map((q) => ({ ...q, title: `Q${i}` })) }
+      server!.changed()
+      await new Promise((r) => setTimeout(r, 5))
+    }
+    expect(server!.sessions()).toMatchObject([{ characterId: 'c1', streaming: false }])
+    const events = await openEvents(session)
+    expect((await events.next()).type).toBe('view')
+  })
+
+  it('one address may hold only a few connections', async () => {
+    await start({ maxPerAddress: 2 })
+    const connect = () => new Promise<Socket>((resolve) => { const s = connectSocket(server!.port, '127.0.0.1', () => resolve(s)) })
+    const closed = (s: Socket) => new Promise<void>((resolve) => s.on('close', () => resolve()))
+    const a = await connect()
+    const b = await connect()
+    const c = await connect()
+    c.on('error', () => {})
+    await closed(c)
+    a.destroy()
+    await closed(a)
+    await new Promise((r) => setTimeout(r, 50))
+    expect((await join('WRONGXXX')).status).toBe(401)
+    b.destroy()
+  })
+
+  it('a connection that sends no headers is closed after about 5 seconds', async () => {
+    await start()
+    const at = Date.now()
+    const silent = connectSocket(server!.port, '127.0.0.1')
+    const partial = connectSocket(server!.port, '127.0.0.1', () => partial.write('POST /v1/join HTTP/1.1\r\n'))
+    await Promise.all([silent, partial].map((s) => new Promise<void>((resolve) => s.on('error', () => {}).on('close', () => resolve()))))
+    expect(Date.now() - at).toBeLessThan(8000)
+  }, 12_000)
+
+  it('an oversized chunked body gets 413', async () => {
+    await start()
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port: server!.port, method: 'POST', path: '/v1/join', headers: { 'Content-Type': 'application/json' }, agent: false }, (res) => {
+        res.resume()
+        resolve(res.statusCode!)
+      })
+      req.on('error', reject)
+      for (let i = 0; i < 4; i++) req.write('x'.repeat(600))
+      req.end()
+    })
+    expect(status).toBe(413)
   })
 
   it('binds loopback for tests and all IPv4 interfaces otherwise', () => {
