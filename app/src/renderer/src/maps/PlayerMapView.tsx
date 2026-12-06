@@ -45,7 +45,7 @@ export function PlayerMapView({ map, picture }: { map: PlayerMap; picture: { id:
   const ghostToken = ghost && map.tokens.find((t) => t.id === ghost.id)
 
   function down(e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || !map.canMove) return
+    if (e.button !== 0) return // a locked map still lets the drag start, so the DM's refusal is shown
     const c = cellAt(e)
     const t = map.tokens.find((x) => x.mine && c.col >= x.col && c.col < x.col + x.size && c.row >= x.row && c.row < x.row + x.size)
     if (!t) return

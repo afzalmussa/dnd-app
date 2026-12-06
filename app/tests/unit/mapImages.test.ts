@@ -113,6 +113,7 @@ describe('serveMapImage', () => {
     expect(ok.status).toBe(200)
     expect(ok.headers.get('Content-Type')).toBe('image/webp')
     expect(ok.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(ok.headers.get('Access-Control-Allow-Origin')).toBe('*')
     expect(await ok.text()).toBe('w')
     expect((await serveMapImage(`map-image://img/${hash}.jpg`, folder)).headers.get('Content-Type')).toBe('image/jpeg')
     for (const bad of [`map-image://other/${hash}.jpg`, 'map-image://img/..%2Fx.png', 'map-image://img/..%5Cx.png', 'map-image://img/C%3A%5Cx.png', `map-image://img/a%2F${hash}.jpg`, 'map-image://img/%E0%A4%A']) {

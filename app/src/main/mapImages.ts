@@ -119,7 +119,7 @@ export async function serveMapImage(url: string, folder: string): Promise<Respon
     const file = u.hostname === 'img' ? mapImagePath(folder, decodeURIComponent(u.pathname.slice(1))) : null
     if (!file) return new Response('Not allowed', { status: 403 })
     if (!(await fs.lstat(file)).isFile()) return new Response('Not found', { status: 404 })
-    return new Response(await fs.readFile(file), { headers: { 'Content-Type': MIME[file.slice(file.lastIndexOf('.') + 1)], 'X-Content-Type-Options': 'nosniff' } })
+    return new Response(await fs.readFile(file), { headers: { 'Content-Type': MIME[file.slice(file.lastIndexOf('.') + 1)], 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*' } })
   } catch {
     return new Response('Not found', { status: 404 })
   }

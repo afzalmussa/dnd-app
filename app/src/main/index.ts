@@ -296,7 +296,7 @@ function registerHandlers(): void {
 protocol.registerSchemesAsPrivileged([
   { scheme: 'wiki-file', privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: 'audio-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  { scheme: 'map-image', privileges: { standard: true, secure: true, supportFetchAPI: true } }
+  { scheme: 'map-image', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }
 ])
 const IMAGE_TYPES = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'])
 

@@ -9,6 +9,7 @@ import { changePrep, currentPrep, loadPrep, subscribePrep } from './prepStore'
 
 export async function bakePicture(map: GameMap): Promise<Uint8Array> {
   const img = new Image()
+  img.crossOrigin = 'anonymous' // without it the canvas is tainted and cannot be exported
   img.src = `map-image://img/${map.image.id}`
   await img.decode()
   const { width, height } = pictureSize(map)
