@@ -3,7 +3,9 @@
 // Keeping the list here means both sides agree on names and types.
 
 import type { Calendar } from './rules/calendar'
-import type { Ability, CharacterFile } from './schema/character'
+import type { Ability, CharacterFile, Coins } from './schema/character'
+import type { GiftContent, ItemGift, ServerMessage } from './live/protocol'
+import type { GiftRecord, LiveData } from './rules/partyLoot'
 
 export interface CharacterListEntry {
   fileName: string
@@ -212,6 +214,21 @@ export interface Campaign {
   weather?: string
 }
 
+// The DM's live table as the Live table tab shows it.
+export interface LiveStatus {
+  open: boolean
+  code: string
+  addresses: string[] // what players type: each private IPv4 of this PC with the port
+  joinsClosed: boolean // too many wrong codes: a new code opens joins again
+  party: { characterId: string; name: string; connected: boolean; address: string | null }[]
+  stash: LiveData['stash']
+  gifts: GiftRecord[]
+}
+
+// What the player's app hears from the table: a checked message, or a change of link state.
+export type LiveClientEvent = ServerMessage | { type: 'status'; state: 'connected' | 'reconnecting' | 'closed'; name?: string; reason?: string }
+export type LiveResult = { ok: true } | { ok: false; error: string }
+
 export interface AppApi {
   // Monsters from the Monster Manual (and your own), for the DM's encounter tools.
   listMonsters(): Promise<Record<string, any>[]>
@@ -295,4 +312,22 @@ export interface AppApi {
   // Writes PDF + JSON into the shared folder, asking for it the first time. Null if cancelled.
   sendToDm(character: CharacterFile): Promise<string | null>
   importCharacter(): Promise<{ fileName: string; copied: boolean } | { error: string } | null>
+  // DM, live table. Each change is refused in the players' build or when the role is not DM; a refused
+  // stash change (full, too many coins) throws with a message to show and writes nothing.
+  liveStart(): Promise<LiveStatus>
+  liveStop(): Promise<void>
+  liveNewCode(): Promise<LiveStatus>
+  liveKick(characterId: string): Promise<LiveStatus>
+  liveStashAdd(add: { item: ItemGift } | { coins: Coins }): Promise<LiveStatus>
+  liveStashRemove(stashItemId: string): Promise<LiveStatus>
+  liveSplit(characterIds: string[]): Promise<LiveStatus>
+  liveSend(characterId: string, content: GiftContent): Promise<LiveStatus>
+  liveForget(giftId: string): Promise<LiveStatus> // refused while that character is connected
+  liveStatus(): Promise<LiveStatus>
+  onLiveStatus(callback: (status: LiveStatus) => void): () => void
+  // Player, live table. The link belongs to the main process; the page only hears checked messages.
+  liveJoin(address: string, code: string, characterId: string): Promise<LiveResult>
+  liveLeave(): Promise<void>
+  liveClaim(stashItemId: string): Promise<LiveResult>
+  onLiveEvent(callback: (event: LiveClientEvent) => void): () => void
 }

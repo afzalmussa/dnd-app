@@ -180,6 +180,8 @@ DMs Toolbox can host a live table on the local network; Heroes Toolbox joins it.
 
 **Join code:** 8 letters and digits, shown as `ABCD-EFGH` (dashes and case do not matter when typed), new each time the table opens. One computer that types 5 wrong codes within 10 minutes must wait 5 minutes. After 30 wrong codes in all, nobody can join until the DM makes a new code. A player joins as a character whose sheet is in the DM folder, and the name shown is the one on that sheet; each character can be at the table once, and at most 10 at a time. Web browsers cannot reach the table. Players only receive the party stash, the quests and NPCs marked revealed, the names of who is connected, and what the DM sends them.
 
+**Joining and gifts:** the player types the DM's address as shown (for example `192.168.1.20:47474`; only private network addresses, no names) and the code. If the link drops, the app reconnects by itself (after 1 second, waiting longer each time up to 15 seconds); when the DM closes the table, restarts or disconnects the player, it says why and the player joins again. A gift from the DM counts as received only after the player's sheet with it has been saved; until then the DM sees it waiting, and it is sent again on the next join, so closing either app never loses or doubles one. The table closes when the DM quits, switches or deletes a campaign; a player leaves it on quit and on a campaign switch.
+
 ## Players' edition
 
 `npm run dist:player` (in `app`) builds a version for your players with no bestiary, encounter screen, DM view or publishing, and without the Monster Manual and DMG data. The role is fixed to player. Output goes to `app/release-player`. The normal `npm run dist` build is the DM's.

@@ -2,7 +2,7 @@
 // functions listed in src/shared/api.ts as `window.api`, and nothing else.
 
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AppApi } from '../shared/api'
+import type { AppApi, LiveClientEvent, LiveStatus } from '../shared/api'
 
 const campaignId = ipcRenderer.sendSync('campaignId') as string
 
@@ -75,7 +75,30 @@ const api: AppApi = {
   exportCharacter: (character) => ipcRenderer.invoke('exportCharacter', character),
   exportPdf: (character) => ipcRenderer.invoke('exportPdf', character),
   sendToDm: (character) => ipcRenderer.invoke('sendToDm', character),
-  importCharacter: () => ipcRenderer.invoke('importCharacter')
+  importCharacter: () => ipcRenderer.invoke('importCharacter'),
+  liveStart: () => ipcRenderer.invoke('liveStart'),
+  liveStop: () => ipcRenderer.invoke('liveStop'),
+  liveNewCode: () => ipcRenderer.invoke('liveNewCode'),
+  liveKick: (characterId) => ipcRenderer.invoke('liveKick', characterId),
+  liveStashAdd: (add) => ipcRenderer.invoke('liveStashAdd', add),
+  liveStashRemove: (stashItemId) => ipcRenderer.invoke('liveStashRemove', stashItemId),
+  liveSplit: (characterIds) => ipcRenderer.invoke('liveSplit', characterIds),
+  liveSend: (characterId, content) => ipcRenderer.invoke('liveSend', characterId, content),
+  liveForget: (giftId) => ipcRenderer.invoke('liveForget', giftId),
+  liveStatus: () => ipcRenderer.invoke('liveStatus'),
+  onLiveStatus: (callback) => {
+    const listener = (_event: unknown, status: LiveStatus) => callback(status)
+    ipcRenderer.on('liveStatus', listener)
+    return () => ipcRenderer.removeListener('liveStatus', listener)
+  },
+  liveJoin: (address, code, characterId) => ipcRenderer.invoke('liveJoin', address, code, characterId),
+  liveLeave: () => ipcRenderer.invoke('liveLeave'),
+  liveClaim: (stashItemId) => ipcRenderer.invoke('liveClaim', stashItemId),
+  onLiveEvent: (callback) => {
+    const listener = (_event: unknown, event: LiveClientEvent) => callback(event)
+    ipcRenderer.on('liveEvent', listener)
+    return () => ipcRenderer.removeListener('liveEvent', listener)
+  }
 }
 
 contextBridge.exposeInMainWorld('api', api)

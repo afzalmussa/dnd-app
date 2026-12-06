@@ -31,8 +31,18 @@ import type { Campaign, FolderKey, MusicControl } from '../shared/api'
 import { musicControl, musicState, openYoutubeSignIn, playMusic, stopMusic } from './music'
 import * as wiki from './wikiFiles'
 import { publish } from './wikiPublish'
+import { createLiveClient } from './live/client'
+import * as live from './live/host'
 
 // Both apps were called DnD Character Manager before they were renamed; keep using the old data folders so nothing is lost.
+let mainWindow: BrowserWindow | null = null
+// Live table messages go to the main window only, never to a popped-out wiki.
+const toWindow = (channel: string, data: unknown) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data) }
+const liveClient = createLiveClient((e) => toWindow('liveEvent', e))
+live.onLiveStatus((status) => toWindow('liveStatus', status))
+// Leaves any table before another campaign's files are in play.
+const leaveLive = () => Promise.all([live.liveStop(), liveClient.leave()])
+
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), PLAYER_EDITION ? 'DnD Character Manager Players' : 'DnD Character Manager'))
 
 function createWindow(): BrowserWindow {
@@ -108,7 +118,7 @@ function registerHandlers(): void {
   // The window names the campaign it opened with, so one campaign's prep is never read into or saved over another's.
   const sameCampaign = (id: string) => { if (id !== activeCampaignId()) throw new Error('The campaign has changed.') }
   ipcMain.handle('getDmPrep', (_e, campaign: string) => { sameCampaign(campaign); return getDmPrep() })
-  ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep) })
+  ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep); live.liveChanged() })
   ipcMain.handle('wikiPublish', (_e, scope: 'all' | 'page', path?: string) => publish(scope, path))
   ipcMain.handle('setPlayerFolder', async (event, player: string) => {
     if (loadSettings().role !== 'dm') throw new Error('Only the DM sets player folders.')
@@ -161,10 +171,10 @@ function registerHandlers(): void {
     if (win) wiki.startWatching(win)
     return settings
   }
-  ipcMain.handle('createCampaign', (_e, name: string) => changedCampaign(createCampaign(name)))
-  ipcMain.handle('switchCampaign', (_e, id: string) => changedCampaign(switchCampaign(id)))
+  ipcMain.handle('createCampaign', async (_e, name: string) => { await leaveLive(); return changedCampaign(createCampaign(name)) })
+  ipcMain.handle('switchCampaign', async (_e, id: string) => { await leaveLive(); return changedCampaign(switchCampaign(id)) })
   ipcMain.handle('renameCampaign', (_e, id: string, name: string) => renameCampaign(id, name))
-  ipcMain.handle('deleteCampaign', (_e, id: string) => changedCampaign(deleteCampaign(id)))
+  ipcMain.handle('deleteCampaign', async (_e, id: string) => { await leaveLive(); return changedCampaign(deleteCampaign(id)) })
   ipcMain.handle('listSounds', () => listSounds())
   ipcMain.handle('youtubeTitle', (_e, url: string) => youtubeTitle(url))
   ipcMain.handle('listItems', () => listItems())
@@ -182,9 +192,11 @@ function registerHandlers(): void {
   ipcMain.handle('getSaveFolder', () => getSaveFolder())
   ipcMain.handle('listCharacters', () => listCharacters())
   ipcMain.handle('loadCharacter', (_event, fileName: string) => loadCharacter(fileName))
-  ipcMain.handle('saveCharacter', (_event, character: CharacterFile, previous: string | null) =>
-    saveCharacter(character, previous)
-  )
+  ipcMain.handle('saveCharacter', (_event, character: CharacterFile, previous: string | null) => {
+    const fileName = saveCharacter(character, previous)
+    liveClient.saved(character) // only now may the gifts this sheet holds be acknowledged
+    return fileName
+  })
   ipcMain.handle('deleteCharacter', (_event, fileName: string) => deleteCharacter(fileName))
 
   ipcMain.handle('exportCharacter', async (event, character: CharacterFile) => {
@@ -232,6 +244,21 @@ function registerHandlers(): void {
     if (result.canceled || result.filePaths.length === 0) return null
     return importCharacterFrom(result.filePaths[0])
   })
+
+  ipcMain.handle('liveStart', () => live.liveStart())
+  ipcMain.handle('liveStop', () => live.liveStop())
+  ipcMain.handle('liveNewCode', () => live.liveNewCode())
+  ipcMain.handle('liveKick', (_e, characterId: unknown) => live.liveKick(characterId))
+  ipcMain.handle('liveStashAdd', (_e, add: unknown) => live.liveStashAdd(add))
+  ipcMain.handle('liveStashRemove', (_e, stashItemId: unknown) => live.liveStashRemove(stashItemId))
+  ipcMain.handle('liveSplit', (_e, characterIds: unknown) => live.liveSplit(characterIds))
+  ipcMain.handle('liveSend', (_e, characterId: unknown, content: unknown) => live.liveSend(characterId, content))
+  ipcMain.handle('liveForget', (_e, giftId: unknown) => live.liveForget(giftId))
+  ipcMain.handle('liveStatus', () => live.liveStatus())
+  // The client checks each argument's type itself.
+  ipcMain.handle('liveJoin', (_e, address: string, code: string, characterId: string) => liveClient.join(address, code, characterId))
+  ipcMain.handle('liveLeave', () => liveClient.leave())
+  ipcMain.handle('liveClaim', (_e, stashItemId: string) => liveClient.claim(stashItemId))
 }
 
 // Images in wiki pages load through wiki-file://<area>/<path>. Only image files inside the two wiki
@@ -270,7 +297,17 @@ app.whenReady().then(() => {
   registerHandlers()
   backupIfDue()
   const window = createWindow()
+  mainWindow = window
   wiki.startWatching(window)
 })
 
 app.on('window-all-closed', () => app.quit())
+
+// Players are told the table closed (and the DM that a player left) before the app goes.
+let leftLive = false
+app.on('before-quit', (event) => {
+  if (leftLive) return
+  event.preventDefault()
+  leftLive = true
+  void leaveLive().catch(() => null).finally(() => app.quit())
+})
