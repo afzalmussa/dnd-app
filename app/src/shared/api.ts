@@ -285,6 +285,13 @@ export interface AppApi {
   saveDmPrep(prep: import('./rules/dmPrep').DmPrep): Promise<void>
   // Opens the file dialog and copies the chosen picture in under its hash; null when cancelled. Refused in the players' build.
   importMapImage(): Promise<import('./rules/maps').MapImageRef | { error: string } | null>
+  // DM, player screen: a second window that shows only what screenView builds. Refused in the players' build or when the role is not DM.
+  screenOpen(): Promise<void>
+  screenClose(): Promise<void>
+  screenIsOpen(): Promise<boolean>
+  // The Fight tab's turn order; main keeps the last one for the screen.
+  screenInitiative(input: import('./rules/screenView').InitiativeInput): Promise<void>
+  onScreenStatus(callback: (open: boolean) => void): () => void
   // The DMG encounter XP table; null in the players' build, or when missing or invalid.
   getEncounterXp(): Promise<import('./rules/difficulty').EncounterXpTable | null>
   // Book entries merged with your corrections and homebrew (each has `_origin`).

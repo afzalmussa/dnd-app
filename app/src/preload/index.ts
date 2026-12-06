@@ -55,6 +55,15 @@ const api: AppApi = {
   getDmPrep: () => ipcRenderer.invoke('getDmPrep', campaignId),
   saveDmPrep: (prep) => ipcRenderer.invoke('saveDmPrep', campaignId, prep),
   importMapImage: () => ipcRenderer.invoke('importMapImage', campaignId),
+  screenOpen: () => ipcRenderer.invoke('screenOpen'),
+  screenClose: () => ipcRenderer.invoke('screenClose'),
+  screenIsOpen: () => ipcRenderer.invoke('screenIsOpen'),
+  screenInitiative: (input) => ipcRenderer.invoke('screenInitiative', input),
+  onScreenStatus: (callback) => {
+    const listener = (_event: unknown, open: boolean) => callback(open)
+    ipcRenderer.on('screenStatus', listener)
+    return () => ipcRenderer.removeListener('screenStatus', listener)
+  },
   getEncounterXp: () => ipcRenderer.invoke('getEncounterXp'),
   listContent: (kind) => ipcRenderer.invoke('listContent', kind),
   saveContent: (kind, entry) => ipcRenderer.invoke('saveContent', kind, entry),

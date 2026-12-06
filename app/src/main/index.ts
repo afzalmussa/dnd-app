@@ -23,6 +23,7 @@ import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
 import { advanceCampaign, getCampaign, listParty, setCampaign } from './party'
 import { getDmPrep, saveDmPrep } from './dmPrep'
 import { importImage, mapImageFolder, serveMapImage } from './mapImages'
+import { closeScreen, onScreenStatus, openScreen, refreshScreen, screenOpen, setInitiative } from './playerScreen'
 import type { DmPrep } from '../shared/rules/dmPrep'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
 import { APP_NAME, PLAYER_EDITION } from './edition'
@@ -43,6 +44,9 @@ const liveClient = createLiveClient((e) => toWindow('liveEvent', e))
 live.onLiveStatus((status) => toWindow('liveStatus', status))
 // Leaves any table before another campaign's files are in play.
 const leaveLive = () => Promise.all([live.liveStop(), liveClient.leave()])
+onScreenStatus((open) => toWindow('screenStatus', open))
+// The player screen shows one campaign, for a DM: it closes when either changes, and with the main window.
+const dropScreen = () => { if (screenOpen()) closeScreen() }
 
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), PLAYER_EDITION ? 'DnD Character Manager Players' : 'DnD Character Manager'))
 
@@ -65,6 +69,7 @@ function createWindow(): BrowserWindow {
   })
 
   window.on('closed', stopMusic) // the hidden music window must not keep the app running
+  window.on('closed', dropScreen) // nor the player screen
 
   // The only extra window the app opens is the popped-out wiki, which is a
   // blank window the page draws into. Any other new-window request is refused.
@@ -106,12 +111,12 @@ function registerHandlers(): void {
     if (which === 'saveFolder' && loadSettings().dmFolder === loadSettings().saveFolder) change.dmFolder = result.filePaths[0]
     const saved = saveSettings(change)
     if (which === 'notesFolder' || which === 'partyWikiFolder' || which === 'privateFolder') {
-      const win = BrowserWindow.getAllWindows()[0]
-      if (win) wiki.startWatching(win)
+      if (mainWindow) wiki.startWatching(mainWindow)
     }
     return saved
   })
   ipcMain.handle('setRole', async (_e, role: 'player' | 'dm') => {
+    if (PLAYER_EDITION || role !== 'dm') dropScreen() // while still the DM, who may close it
     const settings = saveSettings({ role: PLAYER_EDITION ? 'player' : role })
     if (settings.role !== 'dm') await live.liveStop() // only a DM hosts the table
     return settings
@@ -123,7 +128,11 @@ function registerHandlers(): void {
   // The window names the campaign it opened with, so one campaign's prep is never read into or saved over another's.
   const sameCampaign = (id: string) => { if (id !== activeCampaignId()) throw new Error('The campaign has changed.') }
   ipcMain.handle('getDmPrep', (_e, campaign: string) => { sameCampaign(campaign); return getDmPrep() })
-  ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep); live.liveChanged() })
+  ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep); live.liveChanged(); if (screenOpen()) refreshScreen() })
+  ipcMain.handle('screenOpen', () => openScreen())
+  ipcMain.handle('screenClose', () => closeScreen())
+  ipcMain.handle('screenIsOpen', () => screenOpen())
+  ipcMain.handle('screenInitiative', (_e, input: unknown) => setInitiative(input))
   ipcMain.handle('importMapImage', async (event, campaign: string) => {
     if (PLAYER_EDITION) throw new Error('Maps are for the DM.')
     sameCampaign(campaign)
@@ -181,14 +190,13 @@ function registerHandlers(): void {
   ipcMain.on('campaignId', (event) => { event.returnValue = activeCampaignId() })
   // A different campaign means different folders: the window is reloaded by the screen, and the wiki watchers follow the new folders.
   const changedCampaign = (settings: ReturnType<typeof loadSettings>) => {
-    const win = BrowserWindow.getAllWindows()[0]
-    if (win) wiki.startWatching(win)
+    if (mainWindow) wiki.startWatching(mainWindow)
     return settings
   }
-  ipcMain.handle('createCampaign', async (_e, name: string) => { await leaveLive(); return changedCampaign(createCampaign(name)) })
-  ipcMain.handle('switchCampaign', async (_e, id: string) => { await leaveLive(); return changedCampaign(switchCampaign(id)) })
+  ipcMain.handle('createCampaign', async (_e, name: string) => { dropScreen(); await leaveLive(); return changedCampaign(createCampaign(name)) })
+  ipcMain.handle('switchCampaign', async (_e, id: string) => { dropScreen(); await leaveLive(); return changedCampaign(switchCampaign(id)) })
   ipcMain.handle('renameCampaign', (_e, id: string, name: string) => renameCampaign(id, name))
-  ipcMain.handle('deleteCampaign', async (_e, id: string) => { await leaveLive(); return changedCampaign(deleteCampaign(id)) })
+  ipcMain.handle('deleteCampaign', async (_e, id: string) => { dropScreen(); await leaveLive(); return changedCampaign(deleteCampaign(id)) })
   ipcMain.handle('listSounds', () => listSounds())
   ipcMain.handle('youtubeTitle', (_e, url: string) => youtubeTitle(url))
   ipcMain.handle('listItems', () => listItems())

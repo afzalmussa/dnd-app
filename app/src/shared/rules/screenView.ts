@@ -13,7 +13,7 @@ export interface PublicMap {
   image: MapImageRef
   cols: number
   rows: number
-  grid: { size: number; offsetX: number; offsetY: number; show: boolean }
+  grid: { size: number; offsetX: number; offsetY: number; show: boolean; feet: number }
   fog: string | null
   tokens: { id: string; label: string; color: string; size: number; col: number; row: number }[]
   templates: Omit<Template, 'shown'>[]
@@ -88,14 +88,14 @@ export function publicMap(map: GameMap): PublicMap | null {
   const image = imageRef(map.image)
   if (!image) return null
   const { cols, rows } = gridDims(map)
-  const { size, offsetX, offsetY } = map.grid
+  const { size, offsetX, offsetY, feet } = map.grid
   const pinCell = (x: number, y: number) =>
     isRevealed(map, Math.floor((x * map.image.width - offsetX) / size), Math.floor((y * map.image.height - offsetY) / size))
   return {
     image,
     cols,
     rows,
-    grid: { size, offsetX, offsetY, show: map.grid.show },
+    grid: { size, offsetX, offsetY, show: map.grid.show, feet }, // feet: template sizes in cells
     fog: publicFog(map, cols, rows),
     tokens: map.tokens
       .filter((t) => tokenVisible(map, t))

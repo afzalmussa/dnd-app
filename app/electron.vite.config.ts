@@ -2,7 +2,7 @@
 //   main     - the Node.js process that owns windows and files (src/main)
 //   preload  - a tiny bridge that exposes a safe API to the page (src/preload)
 //   renderer - the React user interface (src/renderer)
-// electron-vite finds each part's entry file by convention, so no paths needed here.
+// The preload and the renderer each have two entries: the app window and the player screen.
 import { resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
@@ -20,9 +20,12 @@ const playerAlias =
 
 export default defineConfig({
   main: {},
-  preload: {},
+  preload: {
+    build: { rolldownOptions: { input: { index: resolve(__dirname, 'src/preload/index.ts'), screen: resolve(__dirname, 'src/preload/screen.ts') } } }
+  },
   renderer: {
     plugins: [react()],
-    resolve: { alias: playerAlias }
+    resolve: { alias: playerAlias },
+    build: { rolldownOptions: { input: { index: resolve(__dirname, 'src/renderer/index.html'), screen: resolve(__dirname, 'src/renderer/screen.html') } } }
   }
 })

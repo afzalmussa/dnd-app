@@ -192,6 +192,14 @@ DMs Toolbox can host a live table on the local network; Heroes Toolbox joins it.
 
 **Party tab (players):** every sheet has a **Party** tab. **Join the table** takes the address (remembered) and the code, then **Join**; the line below says `Connected as <name>`, `Reconnecting…` or `Not connected: <reason>`, and **Leave** leaves. The link belongs to the open character: it stays while you use the Wiki or Search, and opening another character leaves the table. Items, coins and conditions from the DM land on the open sheet without touching what you were typing, and are saved with it. Below are the party stash (**Take** moves a whole row onto your sheet; if someone else took it first you are told), and the quests and NPCs the DM revealed. When not connected the tab shows what it last saw, with "Last seen <time>; not connected". Reopening the same sheet before it saved, or opening an older copy of it, asks the DM's app to send any gift it does not hold again.
 
+## Player screen and maps
+
+**Player screen (DM):** **Encounters**, then the **Player screen** sub-tab, then **Open the screen**. With a second monitor the screen opens full screen there; with one it opens as a normal 1280×800 window you can move, resize or cast. Double-click the screen to switch full screen. It is never reopened by itself after a restart, and it closes when the main window closes, when you switch or delete a campaign, or when Settings is switched to Player. Heroes Toolbox has no player screen.
+
+**What it shows:** only what you choose here. **Show** picks **Nothing** (black), a map or a handout. **Initiative** shows the turn order from the **Fight** sub-tab (only those with an initiative number, the current one marked, enemies at 0 HP left out; no hit points, AC or conditions); it is empty until Encounters has been opened once since the app started. Without **Enemy names** enemies show as "Enemy". The screen window has no access to the app: it is sent only the finished view, never your prep.
+
+**Handouts:** **New handout…** makes one with a title; type its text (up to 4000 characters, shown as plain text). **Picture…** picks a PNG, JPEG or WebP picture: it is checked and copied into the app's data folder (`map-images`) under a name made from its contents, so the original can move or go. **Remove picture** takes it off the handout, **Show** puts the handout on the screen, **Delete** asks first. Everything saves as you type.
+
 ## Players' edition
 
 `npm run dist:player` (in `app`) builds a version for your players with no bestiary, encounter screen, DM view or publishing, and without the Monster Manual and DMG data. The role is fixed to player. Output goes to `app/release-player`. The normal `npm run dist` build is the DM's.

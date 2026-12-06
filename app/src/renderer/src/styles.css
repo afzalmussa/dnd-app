@@ -453,6 +453,7 @@ strong.low { color: #ff4d4d; }
 .gift-form { display: flex; flex-direction: column; gap: 0.5rem; align-items: start; }
 .story { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(18rem, 1fr); gap: 1rem; align-items: start; }
 .story-entry { display: flex; flex-direction: column; gap: 0.6rem; }
+.screen-tab .handout-preview { max-width: 20rem; max-height: 12rem; object-fit: contain; align-self: flex-start; }
 .party-tab .box { display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
 .party-tab h4 { margin: 0.4rem 0 0.2rem; }
 .party-text { margin: 0; white-space: pre-wrap; }

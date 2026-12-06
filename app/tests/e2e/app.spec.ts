@@ -464,6 +464,112 @@ test('a map picture is imported by the file dialog and served by hash name only'
   await app.close()
 })
 
+// Opens Encounters > Player screen and the screen window; one monitor is enough.
+async function openScreen(app: ElectronApplication, page: Page): Promise<Page> {
+  if (!(await page.locator('.encounters').isVisible())) await page.getByRole('button', { name: 'Encounters' }).click() // the button toggles
+  await page.getByRole('button', { name: 'Player screen', exact: true }).click()
+  const opened = app.waitForEvent('window')
+  await page.getByRole('button', { name: 'Open the screen' }).click()
+  const screen = await opened
+  await screen.waitForLoadState()
+  await expect(page.getByRole('button', { name: 'Close the screen' })).toBeVisible()
+  return screen
+}
+
+async function newHandout(page: Page, title: string, text: string) {
+  await page.getByRole('button', { name: 'New handout…' }).click()
+  await page.getByLabel('Handout title').fill(title)
+  await page.getByLabel('Handout title').press('Enter')
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title)
+  if (text) await page.getByLabel('Handout text').fill(text)
+}
+
+test('the DM opens the player screen on one monitor and it shows only what is chosen', async () => {
+  const rogue = { schemaVersion: 1, id: 'e2escreen', name: 'Test Rogue', manualValues: { classes: [{ name: 'Rogue', subclass: '', level: 2, hitDie: 8 }], maxHp: 15 } }
+  const goblin = { id: 'monster.test-goblin.user', name: 'Test Goblin', size: 'Small', creatureType: 'Fey', ac: 12, hp: { average: 7, dice: '2d6' }, cr: '1/4', xp: 50, sections: {} }
+  const { app, page, root } = await launch('dm', (r) => {
+    writeFileSync(join(r, 'characters', 'test-rogue-e2escr.json'), JSON.stringify(rogue))
+    writeFileSync(join(r, 'content', 'monsters.json'), JSON.stringify([goblin]))
+  })
+  page.on('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Fight', exact: true }).click()
+  await expect(page.locator('tr.pc')).toContainText('Test Rogue')
+  await page.getByPlaceholder(/Add enemy/).fill('test goblin')
+  await page.locator('.enemy-menu .link-row').first().click()
+  await page.locator('tr.pc').getByPlaceholder('Init').fill('15')
+  await page.locator('tr.enemy').getByPlaceholder('Init').fill('10')
+
+  const screen = await openScreen(app, page)
+  expect(await screen.evaluate(() => typeof (window as any).api)).toBe('undefined')
+  expect(await screen.evaluate(() => typeof (window as any).screenApi)).toBe('object')
+  const order = screen.locator('.screen-initiative li')
+  await expect(order).toHaveCount(0)
+  await page.getByLabel('Initiative', { exact: true }).check()
+  await expect(order).toHaveText(['Test Rogue', 'Enemy'])
+  await page.getByLabel('Enemy names', { exact: true }).check()
+  await expect(order).toHaveText(['Test Rogue', 'Test Goblin'])
+
+  await newHandout(page, 'Test letter', 'Meet at dawn')
+  await page.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(screen.locator('.handout h1')).toHaveText('Test letter')
+  await expect(screen.locator('.handout-text')).toHaveText('Meet at dawn')
+  // A handout that is not shown never reaches the screen.
+  await newHandout(page, 'Test secret', 'SECRET-SENTINEL')
+  await page.getByLabel('Title', { exact: true }).click() // leaves the text box, so it is saved
+  const prep = join(root, 'userdata', 'dm-prep', 'main.json')
+  await expect.poll(() => readFileSync(prep, 'utf-8').includes('SECRET-SENTINEL')).toBe(true)
+  await page.getByLabel('Initiative', { exact: true }).uncheck() // one more view sent after the save
+  await expect(order).toHaveCount(0)
+  expect(await screen.content()).not.toContain('SECRET-SENTINEL')
+  await expect(screen.locator('.handout h1')).toHaveText('Test letter')
+  await page.screenshot({ path: 'test-results/screen-tab.png' })
+  await screen.screenshot({ path: 'test-results/player-screen.png' })
+  await page.getByLabel('Show', { exact: true }).selectOption('Nothing')
+  await expect(screen.locator('.screen-main')).toBeEmpty()
+  expect(await screen.content()).not.toContain('Meet at dawn')
+
+  // Closing the screen window turns the button back; closing the main window closes the screen and the app.
+  await screen.close()
+  await expect(page.getByRole('button', { name: 'Open the screen' })).toBeVisible()
+  const again = app.waitForEvent('window')
+  await page.getByRole('button', { name: 'Open the screen' }).click()
+  await again
+  await expect(page.getByRole('button', { name: 'Close the screen' })).toBeVisible()
+  const exited = app.waitForEvent('close')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))?.close())
+  await expect.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length).catch(() => 0)).toBe(0)
+  await exited
+})
+
+test('a handout picture is copied into the app\'s folder and a bad file is refused', async () => {
+  const { app, page, root } = await launch('dm')
+  const screen = await openScreen(app, page)
+  const picked = join(root, 'handout.png')
+  writeFileSync(picked, Buffer.from(await app.evaluate(({ nativeImage }) => [...nativeImage.createFromBitmap(Buffer.alloc(64 * 64 * 4, 120), { width: 64, height: 64 }).toPNG()])))
+  const pick = (file: string) => app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as never }, file)
+  await pick(picked)
+  await newHandout(page, 'Test map note', '')
+  await page.getByRole('button', { name: 'Picture…' }).click()
+  const folder = join(root, 'userdata', 'map-images', 'main')
+  await expect.poll(() => existsSync(folder) && readdirSync(folder)).toEqual([expect.stringMatching(/^[0-9a-f]{64}\.png$/)])
+  await expect(page.getByRole('img', { name: 'Handout picture' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(screen.locator('.handout img')).toHaveAttribute('src', /^map-image:\/\/img\/[0-9a-f]{64}\.png$/)
+  await expect.poll(() => screen.locator('.handout img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(64)
+  // A text file with a picture's name is refused, and nothing is copied.
+  const fake = join(root, 'fake.png')
+  writeFileSync(fake, 'just some text')
+  await pick(fake)
+  await page.getByRole('button', { name: 'Picture…' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Only PNG, JPEG and WebP pictures can be used.')
+  expect(readdirSync(folder)).toHaveLength(1)
+  // The screen page cannot reach anything but a stored picture.
+  const status = await screen.evaluate(() => fetch('map-image://img/..%2Fsettings.json').then((r) => r.status, () => 'failed'))
+  expect(status).not.toBe(200)
+  await app.close()
+})
+
 test('the wiki pops out into its own window', async () => {
   const { app, page } = await launch('dm')
   const opened = app.waitForEvent('window')

@@ -12,17 +12,19 @@ import {
 import { hasLair, markSpent, monsterUses, recharge, returnUse, rollsToRecharge, setInLair, spendUse } from '../../../shared/rules/monsterUses'
 import type { Scene } from '../../../shared/rules/dmPrep'
 import type { PartyMember } from '../../../shared/rules/party'
+import { screenInitiative } from '../../../shared/rules/screenView'
 import { NameDialog, NumberInput } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
 import { PreparedTab } from './PreparedTab'
 import { LiveTab } from './LiveTab'
 import { useDmPrep } from './prepStore'
 import { SceneEditor } from './SceneEditor'
+import { ScreenTab } from './ScreenTab'
 import { startScene } from './startScene'
 import { StoryTab } from './StoryTab'
 import { TablesTab } from './TablesTab'
 
-const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables', live: 'Live table', story: 'Story' }
+const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables', live: 'Live table', story: 'Story', screen: 'Player screen' }
 
 const SECTION_TITLES: Record<string, string> = { traits: 'Trait', actions: 'Action', bonusActions: 'Bonus action', reactions: 'Reaction', legendaryActions: 'Legendary' }
 const SECTION_ORDER = ['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions']
@@ -187,6 +189,9 @@ export function EncountersTab({ onShowWiki }: { onShowWiki: () => void }) {
     return () => { stop = true; clearInterval(timer) }
   }, [])
 
+  // The player screen's turn order follows every change to the fight; main keeps the last one.
+  useEffect(() => { void window.api.screenInitiative(screenInitiative(state)).catch(() => undefined) }, [state])
+
   const byId = useMemo(() => new Map(monsters.map((m) => [m.id, m])), [monsters])
   const live = useMemo(() => new Map(party.map((p) => [p.name, p])), [party])
 
@@ -300,6 +305,7 @@ export function EncountersTab({ onShowWiki }: { onShowWiki: () => void }) {
       {shown === 'tables' && <TablesTab prep={prep} change={change} loaded={loaded} />}
       {shown === 'live' && <LiveTab />}
       {shown === 'story' && <StoryTab prep={prep} change={change} loaded={loaded} />}
+      {shown === 'screen' && <ScreenTab />}
       {naming && <NameDialog title="Save fight" label="Fight name" onSave={save} onClose={() => setNaming(false)} />}
       {shown === 'fight' && <>
       <div className="encounters-bar">
