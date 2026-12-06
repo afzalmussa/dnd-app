@@ -7,7 +7,7 @@ import { APP_NAME, PLAYER_EDITION } from './edition'
 // The DM's screens are loaded only in the DM build. In the players' build this is decided at build time,
 // so their code is not in the players' app at all.
 const SoundboardTab = PLAYER_EDITION ? () => null : lazy(() => import('./dm/SoundboardTab').then((m) => ({ default: m.SoundboardTab })))
-const EncountersTab = PLAYER_EDITION ? () => null : lazy(() => import('./dm/EncountersTab').then((m) => ({ default: m.EncountersTab })))
+const EncountersTab = PLAYER_EDITION ? (_: { onShowWiki: () => void }) => null : lazy(() => import('./dm/EncountersTab').then((m) => ({ default: m.EncountersTab })))
 const PartyView = PLAYER_EDITION ? (_: { onClose: () => void }) => null : lazy(() => import('./dm/PartyView').then((m) => ({ default: m.PartyView })))
 import { saveWikiNow, WikiView } from './wiki/WikiView'
 import { ContentEditor } from './editor/ContentEditor'
@@ -220,7 +220,7 @@ export default function App() {
         </div>
       )}
 
-      {showSound && role === 'dm' && !PLAYER_EDITION ? <Suspense fallback={null}><SoundboardTab /></Suspense> : showEncounters && role === 'dm' && !PLAYER_EDITION ? <Suspense fallback={null}><EncountersTab /></Suspense> : showWiki ? <WikiView onClose={() => setShowWiki(false)} onPopOut={() => { setShowWiki(false); setWikiPopped(true) }} /> : (
+      {showSound && role === 'dm' && !PLAYER_EDITION ? <Suspense fallback={null}><SoundboardTab /></Suspense> : showEncounters && role === 'dm' && !PLAYER_EDITION ? <Suspense fallback={null}><EncountersTab onShowWiki={() => { if (!wikiPopped) { setShowWiki(true); setShowEncounters(false); setShowSound(false) } }} /></Suspense> : showWiki ? <WikiView onClose={() => setShowWiki(false)} onPopOut={() => { setShowWiki(false); setWikiPopped(true) }} /> : (
       <div className="workspace">
         <main className="main">
           {context ? (

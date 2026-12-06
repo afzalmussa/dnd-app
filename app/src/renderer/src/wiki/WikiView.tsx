@@ -61,6 +61,16 @@ const reason = (e: unknown): string => (e as Error).message.replace(/^Error invo
 // Saves the wiki's unsaved text now, before the folders it writes to change (another campaign or folder).
 let saveShown: (() => Promise<void>) | null = null
 export const saveWikiNow = (): Promise<void> => saveShown?.() ?? Promise.resolve()
+
+// Opens a page in a new wiki tab (a scene starting). A shown wiki (here or popped out) opens it at once, and
+// switching tabs saves the page left, as a Ctrl+click does. Otherwise the tab is added to the remembered session,
+// which the wiki reads when it is next shown; it saved its text when it closed. True when a wiki is shown.
+let openShown: ((area: WikiArea, path: string) => void) | null = null
+export function openInWiki(area: WikiArea, path: string): boolean {
+  if (openShown) { openShown(area, path); return true }
+  try { localStorage.setItem(campaignKey('wiki.session'), JSON.stringify(openIn(loadSession(), area, path, true))) } catch { /* not opened */ }
+  return false
+}
 const isUnder = (p: { area: WikiArea; path: string }, area: WikiArea, path: string): boolean =>
   p.area === area && (p.path === path || p.path.startsWith(`${path}/`))
 const setTab = (s: WikiSession, change: Partial<WikiTab>): WikiSession =>
@@ -249,7 +259,9 @@ export function WikiView({ onClose, onPopOut }: { onClose: () => void; onPopOut?
       if (p?.dirty) { setPage(null); await writeText(p, 'leave'); setReadAgain((n) => n + 1) }
       await writes.current
     }
-    return () => { saveShown = null }
+    const opener = (area: WikiArea, path: string) => go(area, path, true)
+    openShown = opener
+    return () => { saveShown = null; if (openShown === opener) openShown = null }
   }, [])
 
   // Closing the wiki (another screen, pop-out or back) or the window saves at once.

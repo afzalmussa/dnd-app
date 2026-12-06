@@ -64,6 +64,10 @@ export function toggleLoop(id: string, url: string): void {
   changed()
 }
 
+export function startLoop(id: string, url: string): void {
+  if (!loops.has(id)) toggleLoop(id, url)
+}
+
 export function playOnce(url: string): void {
   const audio = new Audio(url)
   audio.volume = volume

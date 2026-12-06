@@ -128,6 +128,93 @@ test('a fight saved before the session is loaded later', async () => {
   await again.app.close()
 })
 
+test('a scene starts its page, ambience, music and fight in one click, and skips what is gone', async () => {
+  test.setTimeout(90_000)
+  const { app, page, root } = await launch('dm', (r) => {
+    seedWiki(r)
+    writeFileSync(join(r, 'notes', 'Tavern.md'), '# Tavern')
+    writeFileSync(join(r, 'audio', 'Ambience', 'test_rain.wav'), silence(20)) // a loop that really plays
+  })
+  const messages: string[] = []
+  page.on('dialog', (d) => { messages.push(d.message()); void d.accept() })
+  const barkeep = join(root, 'notes', 'Barkeep.md')
+  await treePage(page, 'Barkeep').click() // the DM starts in the wiki
+  await page.locator('.wiki-title').getByRole('button', { name: 'Edit' }).click()
+  await page.locator('.wiki-editor').fill('typed before the scene')
+
+  // A saved fight, and a scene with all four parts.
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  for (let i = 0; i < 2; i++) {
+    await page.getByPlaceholder(/Add enemy/).fill('goblin')
+    await page.locator('.enemy-menu .link-row').first().click()
+  }
+  await page.getByRole('button', { name: 'Save fight…' }).click()
+  await page.getByLabel('Fight name').fill('Bridge')
+  await page.getByLabel('Fight name').press('Enter')
+  await page.getByRole('button', { name: 'Clear enemies' }).click()
+  await expect(page.locator('tr.enemy')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Prepared', exact: true }).click()
+  await page.getByRole('button', { name: 'New scene…' }).click()
+  const editor = page.getByRole('dialog', { name: 'Scene' })
+  await editor.getByLabel('Name').fill('Tavern night')
+  await editor.getByLabel('Wiki page').selectOption({ label: 'My Notes / Tavern.md' })
+  await editor.getByLabel('Music').selectOption({ label: 'Battle: First song' })
+  await editor.getByLabel('Test rain').check()
+  await editor.getByLabel('Saved fight').selectOption({ label: 'Bridge' })
+  await editor.getByRole('button', { name: 'Save' }).click()
+  const scene = page.locator('.scene-list li', { hasText: 'Tavern night' })
+  await expect(scene).toContainText('Tavern.md')
+  await page.screenshot({ path: 'test-results/scene.png' })
+
+  // Start: the wiki shows the page in a new tab, and the rest is running.
+  await scene.getByRole('button', { name: 'Start' }).click()
+  await expect(wikiTabs(page)).toHaveText([/Barkeep/, /Tavern/])
+  await expect(page.locator('.wiki-tab.on')).toContainText('Tavern')
+  await expect.poll(() => readFileSync(barkeep, 'utf-8')).toBe('typed before the scene')
+  await page.getByRole('button', { name: 'Sound' }).click()
+  await page.getByRole('button', { name: 'Ambience' }).click()
+  await expect(page.getByRole('button', { name: /Test rain/ })).toContainText('playing')
+  await page.getByRole('button', { name: 'Streaming music' }).click()
+  await expect(page.locator('.music-now .track-name')).toHaveText('First song')
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Fight', exact: true }).click()
+  await expect(page.locator('tr.enemy')).toHaveCount(2)
+  expect(messages).toEqual(['Remove all enemies and reset the round?']) // Clear enemies; nothing was skipped
+
+  // The page is deleted on disk: the message names it, and the rest starts.
+  rmSync(join(root, 'notes', 'Tavern.md'))
+  await page.getByRole('button', { name: 'Sound' }).click()
+  await page.getByRole('button', { name: 'Stop all sound' }).click()
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Prepared', exact: true }).click()
+  await scene.getByRole('button', { name: 'Start' }).click()
+  await expect.poll(() => messages.find((m) => m.includes('page Tavern.md'))).toBeTruthy()
+  expect(messages.some((m) => m.startsWith('Replace the enemies'))).toBe(true) // the fight had enemies, so it asked
+  await expect(page.locator('.encounters')).toBeVisible()
+  await page.getByRole('button', { name: 'Fight', exact: true }).click()
+  await expect(page.locator('tr.enemy')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Sound' }).click()
+  await page.getByRole('button', { name: 'Ambience' }).click()
+  await expect(page.getByRole('button', { name: /Test rain/ })).toContainText('playing')
+
+  // With the wiki popped out the page opens there, text typed in it is saved, and the main window stays on Encounters.
+  writeFileSync(join(root, 'notes', 'Tavern.md'), '# Tavern')
+  await page.getByRole('button', { name: 'Wiki' }).click()
+  const opened = app.waitForEvent('window')
+  await page.getByRole('button', { name: 'Pop out' }).click()
+  const popup = await opened
+  await popup.locator('.wiki-tab', { hasText: 'Barkeep' }).click() // still in edit mode from before
+  await popup.locator('.wiki-editor').fill('typed in the pop-out')
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Prepared', exact: true }).click()
+  await scene.getByRole('button', { name: 'Start' }).click()
+  await expect(popup.locator('.wiki-tab.on')).toContainText('Tavern')
+  await expect(popup.locator('.wiki-tab')).toHaveCount(3)
+  await expect.poll(() => readFileSync(barkeep, 'utf-8')).toBe('typed in the pop-out')
+  await expect(page.locator('.encounters')).toBeVisible()
+  await app.close()
+})
+
 test('a random table is typed, looked up by the number rolled, and kept', async () => {
   const { app, page, root } = await launch('dm')
   page.on('dialog', (d) => void d.accept())

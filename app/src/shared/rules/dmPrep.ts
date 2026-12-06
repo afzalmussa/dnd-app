@@ -42,6 +42,17 @@ export function readPrep(raw: unknown): DmPrep {
   }
 }
 
+// The parts of a scene that can no longer be found, named for the DM. Page keys are `${area}/${path}`.
+// Music is checked only when its lists are given (saved link ids and folder song ids).
+export function scenePlan(scene: Scene, have: { pages: Set<string>; sounds: Set<string>; encounters: Set<string>; music?: Set<string> }): { missing: string[] } {
+  const missing: string[] = []
+  if (scene.page && !have.pages.has(`${scene.page.area}/${scene.page.path}`)) missing.push(`page ${scene.page.path}`)
+  if (scene.music && have.music && !have.music.has(scene.music.id)) missing.push(`music ${scene.music.name}`)
+  for (const l of scene.loops) if (!have.sounds.has(l.id)) missing.push(`sound ${l.name}`)
+  if (scene.encounterId && !have.encounters.has(scene.encounterId)) missing.push('the saved fight (deleted)')
+  return { missing }
+}
+
 // "Goblin ×4, Bugbear"
 export function enemySummary(enemies: Combatant[], monsters: Map<string, MonsterStats>): string {
   const counts = new Map<string, number>()

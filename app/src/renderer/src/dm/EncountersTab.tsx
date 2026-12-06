@@ -10,11 +10,14 @@ import {
   type Combatant, type EncounterState, type MonsterStats
 } from '../../../shared/rules/encounter'
 import { hasLair, markSpent, monsterUses, recharge, returnUse, rollsToRecharge, setInLair, spendUse } from '../../../shared/rules/monsterUses'
+import type { Scene } from '../../../shared/rules/dmPrep'
 import type { PartyMember } from '../../../shared/rules/party'
 import { NameDialog, NumberInput } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
 import { PreparedTab } from './PreparedTab'
 import { useDmPrep } from './prepStore'
+import { SceneEditor } from './SceneEditor'
+import { startScene } from './startScene'
 import { TablesTab } from './TablesTab'
 
 const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables' }
@@ -156,7 +159,7 @@ function Difficulty({ table, levels, missing, enemyXp }: { table: EncounterXpTab
   )
 }
 
-export function EncountersTab() {
+export function EncountersTab({ onShowWiki }: { onShowWiki: () => void }) {
   const [monsters, setMonsters] = useState<MonsterStats[]>([])
   const [party, setParty] = useState<PartyMember[]>([])
   const [state, setState] = useStoredState<EncounterState>(campaignKey('encounter'), emptyEncounter())
@@ -164,6 +167,7 @@ export function EncountersTab() {
   const [xpTable, setXpTable] = useState<EncounterXpTable | null>() // undefined while loading
   const [view, setView] = useStoredState<string>(campaignKey('encounters.view'), 'fight')
   const [naming, setNaming] = useState(false)
+  const [sceneEdit, setSceneEdit] = useState<Scene | null | false>(false) // null: a new scene
   const { prep, change, error, loaded } = useDmPrep()
 
   useEffect(() => {
@@ -206,6 +210,17 @@ export function EncountersTab() {
     const saved = saveFight(state, name, old?.id) // the same id, so scenes that use this fight keep it
     void change((p) => ({ ...p, encounters: old ? p.encounters.map((s) => (s.id === old.id ? saved : s)) : [...p.encounters, saved] }))
     setNaming(false)
+  }
+
+  // The fight is stored at once: starting a scene can switch to the wiki before this screen stores it.
+  function start(scene: Scene) {
+    const setFight = (s: EncounterState) => { try { localStorage.setItem(campaignKey('encounter'), JSON.stringify(s)) } catch { /* kept on screen */ } setState(s) }
+    void startScene(scene, { prep, fight: state, setFight, onShowWiki }).then((message) => { if (message) alert(message) })
+  }
+
+  function saveScene(scene: Scene) {
+    void change((p) => ({ ...p, scenes: p.scenes.some((s) => s.id === scene.id) ? p.scenes.map((s) => (s.id === scene.id ? scene : s)) : [...p.scenes, scene] }))
+    setSceneEdit(false)
   }
 
   function playerRow(c: Combatant, active: boolean) {
@@ -274,9 +289,12 @@ export function EncountersTab() {
         {Object.entries(VIEWS).map(([id, label]) => <button key={id} className={shown === id ? 'active' : ''} aria-pressed={shown === id} onClick={() => setView(id)}>{label}</button>)}
       </div>
       {error && <p className="warning small" role="alert">{error}</p>}
-      {shown === 'prepared' && <PreparedTab prep={prep} monsters={byId} rating={rating}
+      {shown === 'prepared' && <PreparedTab prep={prep} monsters={byId} rating={rating} loaded={loaded}
+        onStart={start} onEditScene={setSceneEdit}
+        onDeleteScene={(s) => { if (confirm(`Delete the scene "${s.name}"?`)) void change((p) => ({ ...p, scenes: p.scenes.filter((x) => x.id !== s.id) })) }}
         onLoad={(s) => { if (!hasEnemies || confirm(`Replace the enemies in the current fight with "${s.name}"?`)) { setState(loadFight(state, s)); setView('fight') } }}
         onDelete={(s) => { if (confirm(`Delete the saved fight "${s.name}"?`)) void change((p) => ({ ...p, encounters: p.encounters.filter((x) => x.id !== s.id) })) }} />}
+      {sceneEdit !== false && <SceneEditor scene={sceneEdit} encounters={prep.encounters} onSave={saveScene} onClose={() => setSceneEdit(false)} />}
       {shown === 'tables' && <TablesTab prep={prep} change={change} loaded={loaded} />}
       {naming && <NameDialog title="Save fight" label="Fight name" onSave={save} onClose={() => setNaming(false)} />}
       {shown === 'fight' && <>
