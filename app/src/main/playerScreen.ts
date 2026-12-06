@@ -46,18 +46,26 @@ export function setInitiative(raw: unknown): void {
   refreshScreen()
 }
 
+// Never refused: closing only ever hides what the players see, and the main window's close must not fail.
 export function closeScreen(): void {
-  dmOnly()
   alive()?.close()
+}
+
+// Double-click on the screen. Only the screen's own page may ask; main window full screen and the
+// page's own (HTML) full screen are different things, so main toggles the window itself.
+export function toggleScreenFullScreen(sender: unknown): void {
+  const w = alive()
+  if (w && sender === w.webContents) w.setFullScreen(!w.isFullScreen())
 }
 
 export function openScreen(): void {
   dmOnly()
   const open = alive()
   if (open) { open.focus(); return }
+  const area = screen.getPrimaryDisplay().workAreaSize
   const w = new BrowserWindow({
-    width: 1280,
-    height: 800,
+    width: Math.min(1280, area.width),
+    height: Math.min(800, area.height),
     title: 'Player screen',
     backgroundColor: '#000000',
     autoHideMenuBar: true,

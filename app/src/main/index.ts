@@ -23,7 +23,7 @@ import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
 import { advanceCampaign, getCampaign, listParty, setCampaign } from './party'
 import { getDmPrep, saveDmPrep } from './dmPrep'
 import { importImage, mapImageFolder, serveMapImage } from './mapImages'
-import { closeScreen, onScreenStatus, openScreen, refreshScreen, screenOpen, setInitiative } from './playerScreen'
+import { closeScreen, onScreenStatus, openScreen, refreshScreen, screenOpen, setInitiative, toggleScreenFullScreen } from './playerScreen'
 import type { DmPrep } from '../shared/rules/dmPrep'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
 import { APP_NAME, PLAYER_EDITION } from './edition'
@@ -46,7 +46,7 @@ live.onLiveStatus((status) => toWindow('liveStatus', status))
 const leaveLive = () => Promise.all([live.liveStop(), liveClient.leave()])
 onScreenStatus((open) => toWindow('screenStatus', open))
 // The player screen shows one campaign, for a DM: it closes when either changes, and with the main window.
-const dropScreen = () => { if (screenOpen()) closeScreen() }
+const dropScreen = () => { try { closeScreen() } catch { /* nothing may stop the app closing */ } }
 
 if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), PLAYER_EDITION ? 'DnD Character Manager Players' : 'DnD Character Manager'))
 
@@ -128,10 +128,11 @@ function registerHandlers(): void {
   // The window names the campaign it opened with, so one campaign's prep is never read into or saved over another's.
   const sameCampaign = (id: string) => { if (id !== activeCampaignId()) throw new Error('The campaign has changed.') }
   ipcMain.handle('getDmPrep', (_e, campaign: string) => { sameCampaign(campaign); return getDmPrep() })
-  ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep); live.liveChanged(); if (screenOpen()) refreshScreen() })
+  ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep); live.liveChanged(); try { if (screenOpen()) refreshScreen() } catch { /* the prep is saved; the screen shows the old view */ } })
   ipcMain.handle('screenOpen', () => openScreen())
   ipcMain.handle('screenClose', () => closeScreen())
   ipcMain.handle('screenIsOpen', () => screenOpen())
+  ipcMain.on('screenFullScreen', (event) => toggleScreenFullScreen(event.sender))
   ipcMain.handle('screenInitiative', (_e, input: unknown) => setInitiative(input))
   ipcMain.handle('importMapImage', async (event, campaign: string) => {
     if (PLAYER_EDITION) throw new Error('Maps are for the DM.')

@@ -13,7 +13,8 @@ const fill: CSSProperties = { position: 'absolute', inset: 0 }
 function Fog({ map, opacity }: { map: PublicMap; opacity: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const { cols, rows, fog, grid } = map
-  useEffect(() => {
+  // Drawn before the browser paints, so a resized or new canvas is never seen without its fog.
+  useLayoutEffect(() => {
     const ctx = ref.current?.getContext('2d')
     if (!ctx || fog === null) return
     ctx.fillStyle = '#000'
@@ -67,7 +68,8 @@ export function MapLayers({ map, fogOpacity, highlight, children }: { map: Publi
   return (
     <div ref={box} className="map-layers" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', left: fit.x, top: fit.y, width, height, transform: `scale(${fit.scale})`, transformOrigin: '0 0', overflow: 'hidden' }}>
-        {shown && <img decoding="async" alt="" src={`map-image://img/${shown}`} style={{ ...fill, width: '100%', height: '100%' }} draggable={false} />}
+        {/* only this map's own picture: an old one never shows under a new map's fog */}
+        {shown === map.image.id && <img decoding="async" alt="" src={`map-image://img/${shown}`} style={{ ...fill, width: '100%', height: '100%' }} draggable={false} />}
         {map.grid.show && <div style={{
           position: 'absolute', left: offsetX, top: offsetY, width: width - offsetX, height: height - offsetY, pointerEvents: 'none',
           backgroundImage: `linear-gradient(to right, rgba(0,0,0,0.5) ${line}px, transparent ${line}px), linear-gradient(to bottom, rgba(0,0,0,0.5) ${line}px, transparent ${line}px)`,

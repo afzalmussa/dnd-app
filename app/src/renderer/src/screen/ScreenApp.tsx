@@ -7,23 +7,19 @@ import { MapLayers } from '../maps/MapLayers'
 
 declare global {
   interface Window {
-    screenApi?: { onView(cb: (v: ScreenView) => void): () => void }
+    screenApi?: { onView(cb: (v: ScreenView) => void): () => void; toggleFullScreen(): void }
   }
 }
 
-function toggleFullScreen() {
-  if (document.fullscreenElement) void document.exitFullscreen()
-  else void document.documentElement.requestFullscreen()
-}
 
 export function ScreenApp() {
   const [view, setView] = useState<ScreenView | null>(null)
   useEffect(() => window.screenApi?.onView(setView), [])
   const show = view?.show ?? { kind: 'blank' as const }
   return (
-    <div className="screen" onDoubleClick={toggleFullScreen}>
+    <div className="screen" onDoubleClick={() => window.screenApi?.toggleFullScreen()}>
       <main className="screen-main">
-        {show.kind === 'map' && <MapLayers map={show.map} fogOpacity={1} />}
+        {show.kind === 'map' && <MapLayers key={show.map.image.id} map={show.map} fogOpacity={1} />}
         {show.kind === 'handout' && (
           <article className="handout">
             <h1>{show.title}</h1>
