@@ -79,6 +79,16 @@ describe('maps', () => {
     expect(setGrid(wide, { ...wide.grid, size: 8 })).toBeNull()
   })
 
+  it('setGrid clears fog when only the offset or the size changes, counts staying the same', () => {
+    const m = setRevealed(mk(), { col: 0, row: 0 }, { col: 3, row: 3 }, true)
+    const off = setGrid(m, { ...m.grid, offsetX: 5 })!
+    expect(gridDims(off)).toEqual(gridDims(m))
+    expect(off.fog.cells).toBe('')
+    const size = setGrid(m, { ...m.grid, size: 20.1 })!
+    expect(gridDims(size)).toEqual(gridDims(m))
+    expect(size.fog.cells).toBe('')
+  })
+
   it('setGrid checks offsets, size ceiling and junk', () => {
     const m = mk()
     expect(setGrid(m, { ...m.grid, offsetX: 20 })).not.toBeNull()

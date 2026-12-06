@@ -3,7 +3,7 @@
 
 import type { QuestStatus } from '../live/protocol'
 import type { Combatant, MonsterStats } from './encounter'
-import { IMAGE_ID, MAP_LIMITS, type GameMap, type Handout } from './maps'
+import { IMAGE_ID, MAP_LIMITS, setGrid, type GameMap, type Handout } from './maps'
 
 export interface SavedEncounter { id: string; name: string; enemies: Combatant[] }
 export interface RandomTable { id: string; name: string; text: string }
@@ -49,14 +49,16 @@ const nums = (v: Raw, ...keys: string[]) => keys.every((k) => num(v[k]))
 const imageId = (v: unknown) => typeof v === 'string' && IMAGE_ID.test(v)
 const isImage = (v: unknown) => isObject(v) && imageId(v.id) && nums(v, 'width', 'height') && (v.width as number) > 0 && (v.height as number) > 0
 const isToken = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.label, MAP_LIMITS.label) && str(v.color, 40) &&
-  nums(v, 'size', 'col', 'row') && typeof v.hidden === 'boolean' && (v.owner === null || typeof v.owner === 'string')
+  nums(v, 'size', 'col', 'row') && Number.isInteger(v.size) && (v.size as number) >= 1 && (v.size as number) <= MAP_LIMITS.tokenSize &&
+  Number.isInteger(v.col) && Number.isInteger(v.row) && typeof v.hidden === 'boolean' && (v.owner === null || typeof v.owner === 'string')
 const isTemplate = (v: unknown) => isObject(v) && str(v.id, 100) && ['sphere', 'cube', 'cone', 'line'].includes(v.shape as string) &&
   nums(v, 'feet', 'x', 'y', 'angle') && str(v.color, 40) && typeof v.shown === 'boolean'
 const isPin = (v: unknown) => isObject(v) && str(v.id, 100) && nums(v, 'x', 'y') && str(v.label, MAP_LIMITS.pinLabel) && typeof v.revealed === 'boolean' &&
   (v.page === null || (isObject(v.page) && typeof v.page.path === 'string' && (v.page.area === 'notes' || v.page.area === 'party')))
 const isMap = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.name, MAP_LIMITS.title) && isImage(v.image) &&
   isObject(v.grid) && nums(v.grid, 'size', 'offsetX', 'offsetY', 'feet') && typeof v.grid.show === 'boolean' &&
-  isObject(v.fog) && typeof v.fog.on === 'boolean' && typeof v.fog.cells === 'string'
+  isObject(v.fog) && typeof v.fog.on === 'boolean' && typeof v.fog.cells === 'string' &&
+  setGrid({ ...v, tokens: [] } as unknown as GameMap, v.grid as unknown as GameMap['grid']) !== null
 const isHandout = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.title, MAP_LIMITS.title) && str(v.text, MAP_LIMITS.handoutText) &&
   (v.image === null || isImage(v.image))
 const readMap = (m: GameMap): GameMap => ({ ...m, tokens: list(m.tokens, isToken), templates: list(m.templates, isTemplate), pins: list(m.pins, isPin) })

@@ -86,6 +86,15 @@ describe('maps, handouts and screen in prep', () => {
     expect(readPrep({ ...good, screen: s }).screen).toEqual(s)
   })
 
+  it('a hand-edited map with a bad grid, and tokens with bad size or cell, are dropped without throwing', () => {
+    const bad = (grid: object) => ({ ...map, id: 'b', grid: { ...map.grid, ...grid } })
+    const maps = [bad({ size: 0 }), bad({ size: 5 }), bad({ offsetX: 11 }), bad({ feet: 0 }), bad({ size: 2000 }), map]
+    expect(() => readPrep({ ...good, maps })).not.toThrow()
+    expect(readPrep({ ...good, maps }).maps).toEqual([map])
+    const tokens = [{ ...token, size: 0 }, { ...token, size: 5 }, { ...token, size: 1.5 }, { ...token, col: 1.5 }, { ...token, row: 0.5 }, token]
+    expect(readPrep({ ...good, maps: [{ ...map, tokens }] }).maps).toEqual([map])
+  })
+
   it('a map round-trips with an unknown extra field kept', () => {
     const extra = { ...map, future: { a: 1 }, tokens: [{ ...token, later: true }] }
     expect(readPrep({ ...good, maps: [extra] }).maps).toEqual([extra])

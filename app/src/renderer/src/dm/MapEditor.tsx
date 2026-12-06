@@ -34,7 +34,7 @@ export function dmView(map: GameMap): PublicMap {
 export type TemplateSpec = Pick<Template, 'shape' | 'feet' | 'color'>
 
 export function MapEditor({ map, onChange, tool, template, selected = null, onSelect, onOpenPin, children }: {
-  map: GameMap; onChange: (m: GameMap) => void; tool: MapTool; template?: TemplateSpec; selected?: string | null; onSelect?: (id: string | null) => void; onOpenPin?: (pinId: string) => void; children?: ReactNode
+  map: GameMap; onChange: (edit: (latest: GameMap) => GameMap) => void; tool: MapTool; template?: TemplateSpec; selected?: string | null; onSelect?: (id: string | null) => void; onOpenPin?: (pinId: string) => void; children?: ReactNode
 }) {
   const overlay = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
@@ -115,7 +115,8 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
       setDragBoth({ kind: 'pin', id: pin.id, x: pin.x, y: pin.y, startX: e.clientX, startY: e.clientY, moved: false })
     } else if (tool === 'pin') {
       const id = crypto.randomUUID()
-      onChange(addPin(map, { id, ...pinPoint(e), label: 'Pin', page: null, revealed: false }))
+      const at = pinPoint(e)
+      onChange((cur) => addPin(cur, { id, ...at, label: 'Pin', page: null, revealed: false }))
       onSelect?.(id)
     } else if (tool === 'move') {
       const t = [...map.tokens].reverse().find((x) => c.col >= x.col && c.col < x.col + x.size && c.row >= x.row && c.row < x.row + x.size)
@@ -153,16 +154,19 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
     if (!d || d.kind === 'pan' || d.kind === 'measure') return
     if (d.kind === 'pin') {
       if (!d.moved) onOpenPin?.(d.id)
-      else onChange(editPin(map, d.id, pinPoint(e)))
+      else { const at = pinPoint(e); onChange((cur) => editPin(cur, d.id, at)) }
     } else if (d.kind === 'aim') {
       const t = aimed({ ...d, angle: aimAngle(d, e, template!.shape) })
-      onChange(addTemplate(map, { ...t, id: crypto.randomUUID() }))
+      const id = crypto.randomUUID()
+      onChange((cur) => addTemplate(cur, { ...t, id }))
     } else if (d.kind === 'token') {
       const c = cellAt(e)
-      const next = moveToken(map, d.id, d.col + c.col - d.from.col, d.row + c.row - d.from.row)
-      if (next !== map) onChange(next)
+      const col = d.col + c.col - d.from.col
+      const row = d.row + c.row - d.from.row
+      onChange((cur) => moveToken(cur, d.id, col, row))
     } else {
-      onChange(setRevealed(map, d.from, clampCell(cellAt(e)), d.on))
+      const to = clampCell(cellAt(e))
+      onChange((cur) => setRevealed(cur, d.from, to, d.on))
     }
   }
 
@@ -177,7 +181,7 @@ export function MapEditor({ map, onChange, tool, template, selected = null, onSe
       <div className="map-zoom" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
         <MapLayers map={dmView(map)} fogOpacity={0.5} highlight={preview}>
           <div ref={overlay} className="map-overlay" data-tool={tool} style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: tool === 'move' ? 'grab' : 'crosshair' }}
-            onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDragBoth(null)} onContextMenu={(e) => e.preventDefault()}>
+            onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDragBoth(null)} onLostPointerCapture={() => setDragBoth(null)} onContextMenu={(e) => e.preventDefault()}>
             {map.tokens.filter((t) => t.hidden).map((t) => (
               <div key={t.id} className="map-hidden-token" style={{ ...box(t, t.size), borderRadius: '50%', border: `${line}px dashed #fff`, outline: `${line / 2}px dashed #000` }} />
             ))}

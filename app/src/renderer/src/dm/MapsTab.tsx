@@ -7,7 +7,7 @@ import type { ScreenSetting } from '../../../shared/rules/dmPrep'
 import type { EncounterState } from '../../../shared/rules/encounter'
 import {
   addToken, editPin, editTemplate, editToken, gridDims, MAP_LIMITS, newMap, removePin, removeTemplate, removeToken, revealAll, setGrid,
-  type GameMap, type Grid, type MapImageRef, type Pin, type Template, type TemplateShape, type Token
+  isRevealed, type GameMap, type Grid, type MapImageRef, type Pin, type Template, type TemplateShape, type Token
 } from '../../../shared/rules/maps'
 import type { PartyMember } from '../../../shared/rules/party'
 import { NameDialog } from '../common/Inputs'
@@ -44,7 +44,7 @@ function gridProblem(g: Grid): string {
   if (![g.size, g.offsetX, g.offsetY, g.feet].every(Number.isFinite)) return 'Type a number.'
   if (g.size < MAP_LIMITS.minCell || g.size > MAP_LIMITS.maxCell) return `Cell size must be from ${MAP_LIMITS.minCell} to ${MAP_LIMITS.maxCell} pixels.`
   if (g.offsetX < 0 || g.offsetX > g.size || g.offsetY < 0 || g.offsetY > g.size) return 'An offset must be from 0 to the cell size.'
-  if (g.feet <= 0 || g.feet > MAP_LIMITS.templateFeet) return `Feet per cell must be from 1 to ${MAP_LIMITS.templateFeet}.`
+  if (g.feet <= 0 || g.feet > MAP_LIMITS.templateFeet) return `Feet per cell must be more than 0 and at most ${MAP_LIMITS.templateFeet}.`
   return `The grid can have at most ${MAP_LIMITS.cells} columns and rows: use a larger cell size.`
 }
 
@@ -169,6 +169,10 @@ export function MapsTab({ state, party, onShowWiki }: { state: EncounterState; p
     update(m.id, (cur) => setGrid(cur, { ...cur.grid, ...patch }) ?? cur)
   }
 
+  // Hiding the fog's work from the screen it is shown on cannot be undone, so it is asked first.
+  const fogOk = () => !onScreen || confirm('This map is on the player screen. Show everything on it at once?')
+  const fogOff = (on: boolean) => { if (!on && !fogOk()) return; update(map!.id, (m) => ({ ...m, fog: { ...m.fog, on } })) }
+
   function addParty(m: GameMap) {
     update(m.id, (cur) => party
       .filter((p) => p.characterId && !cur.tokens.some((t) => t.owner === p.characterId))
@@ -220,12 +224,12 @@ export function MapsTab({ state, party, onShowWiki }: { state: EncounterState; p
         ? <div className="maps-main">
             <div className="play-controls map-tools">
               {TOOLS.map(([id, label]) => <button key={id} className={`small ${tool === id ? 'primary' : ''}`} aria-pressed={tool === id} onClick={() => setTool(id)}>{label}</button>)}
-              <button className="small" onClick={() => update(map.id, (m) => revealAll(m, true))}>Reveal all</button>
+              <button className="small" onClick={() => { if (fogOk()) update(map.id, (m) => revealAll(m, true)) }}>Reveal all</button>
               <button className="small" onClick={() => update(map.id, (m) => revealAll(m, false))}>Hide all</button>
-              <label className="checkbox"><input type="checkbox" checked={map.fog.on} onChange={(e) => { const on = e.target.checked; update(map.id, (m) => ({ ...m, fog: { ...m.fog, on } })) }} /> Fog</label>
+              <label className="checkbox"><input type="checkbox" checked={map.fog.on} onChange={(e) => fogOff(e.target.checked)} /> Fog</label>
               <button className="primary small" disabled={onScreen} onClick={() => showOnScreen(map)}>{onScreen ? 'On screen' : 'Show on screen'}</button>
             </div>
-            <MapEditor key={map.id} map={map} tool={tool} template={spec} selected={selected} onSelect={(id) => { setSelected(id); setPinMessage('') }} onOpenPin={(id) => void openPin(id)} onChange={(m) => update(m.id, () => m)} />
+            <MapEditor key={map.id} map={map} tool={tool} template={spec} selected={selected} onSelect={(id) => { setSelected(id); setPinMessage('') }} onOpenPin={(id) => void openPin(id)} onChange={(fn) => update(map.id, fn)} />
             <p className="muted small">Scroll to zoom, drag with the right button to move the view. Fogged cells are dimmed here and black on the screen; dashed tokens are hidden from the screen.</p>
             <div className="box map-panel">
               <h4>Templates</h4>
@@ -250,6 +254,7 @@ export function MapsTab({ state, party, onShowWiki }: { state: EncounterState; p
                   <div key={t.id} className="play-controls template-row">
                     <span className="swatch" style={{ background: t.color }} /> <span>{shapeName(t.shape)}, {t.feet} ft</span>
                     <label className="checkbox"><input type="checkbox" checked={t.shown} onChange={(e) => { const shown = e.target.checked; update(map.id, (m) => editTemplate(m, t.id, { shown })) }} /> Shown on screen</label>
+                    {t.shown && map.fog.on && !isRevealed(map, Math.floor(t.x), Math.floor(t.y)) && <span className="muted small">Hidden from the screen: it starts under fog.</span>}
                     <button className="small danger" onClick={() => update(map.id, (m) => removeTemplate(m, t.id))}>Remove</button>
                   </div>
                 ))}

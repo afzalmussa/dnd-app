@@ -116,7 +116,9 @@ export function setGrid(map: GameMap, grid: Grid): GameMap | null {
   const { cols, rows } = gridDims(next)
   if (cols < 1 || rows < 1 || cols > MAP_LIMITS.cells || rows > MAP_LIMITS.cells) return null
   const old = gridDims(map)
-  const changed = old.cols !== cols || old.rows !== rows
+  // the cells no longer sit where they did if the count, the size or the offset moved
+  const og = map.grid
+  const changed = old.cols !== cols || old.rows !== rows || og.size !== size || og.offsetX !== offsetX || og.offsetY !== offsetY
   return {
     ...next,
     fog: changed ? { ...map.fog, cells: '' } : map.fog,

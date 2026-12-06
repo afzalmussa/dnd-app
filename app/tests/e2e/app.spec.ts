@@ -672,6 +672,7 @@ test('the DM measures and places a cone that the screen shows', async () => {
   const screen = await openScreen(app, page)
   await page.getByRole('button', { name: 'Maps', exact: true }).click()
   await page.getByRole('button', { name: 'Show on screen' }).click()
+  page.once('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: 'Reveal all' }).click()
   await page.getByRole('button', { name: 'Measure', exact: true }).click()
   await dragCells(page, [2, 2], [5, 6])
@@ -710,6 +711,7 @@ test('map edits survive switching screens and a restart', async () => {
     await page.getByRole('button', { name: 'Add party' }).click()
     await expect(page.locator('.map-token', { hasText: 'Test Rogue' })).toBeVisible({ timeout: 500 })
   }).toPass()
+  page.once('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: 'Reveal all' }).click()
   await dragCells(page, [0, 0], [2, 0]) // Move is the tool; the Rogue goes two cells right
   await page.getByRole('button', { name: 'Wiki' }).click()
