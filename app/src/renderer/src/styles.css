@@ -305,6 +305,7 @@ button.link { background: none; border: none; color: inherit; text-decoration: u
 .party-table th, .party-table td { border-bottom: 1px solid var(--line); padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
 .party-table td.low { color: #ff6b6b; font-weight: bold; }
 .modal.party-view { width: min(1300px, 97vw); }
+.calendar-form textarea { display: block; width: min(24rem, 100%); margin: 0.3rem 0; }
 
 .wiki { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .wiki-bar { display: flex; gap: 0.5rem; align-items: center; padding: 0.4rem 1rem; border-bottom: 1px solid var(--line); }

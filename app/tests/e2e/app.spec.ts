@@ -170,6 +170,43 @@ test('legendary and recharge abilities are tracked through the turns', async () 
   await app.close()
 })
 
+test('the DM sets a calendar and weather, and a player sharing the folder sees them', async () => {
+  const { app, page, root } = await launch('dm')
+  const file = join(root, 'characters', 'campaign.json')
+  const stored = () => JSON.parse(readFileSync(file, 'utf-8'))
+  await page.getByRole('button', { name: 'DM view' }).click()
+  const view = page.locator('.party-view')
+
+  // A half-synced file is never written over.
+  writeFileSync(file, '{"gameMinutes": 99')
+  await view.getByRole('button', { name: 'Advance' }).click()
+  await expect(view.locator('.error')).toContainText('cannot be read')
+  expect(readFileSync(file, 'utf-8')).toBe('{"gameMinutes": 99')
+  rmSync(file)
+
+  await view.getByRole('button', { name: 'Calendar…' }).click()
+  await view.getByLabel(/^Months/).fill('Frost 30\nThaw 28')
+  await view.getByRole('button', { name: 'Save calendar' }).click()
+  await expect(view.locator('strong').first()).toHaveText('1 Frost 1, 00:00 (Day 1)')
+  await view.getByLabel('Weather', { exact: true }).fill('Light rain')
+  await view.getByRole('button', { name: 'Save weather' }).click()
+  await expect(view.locator('.campaign-weather')).toHaveText('Light rain')
+  await view.locator('.num-input').first().fill('1440')
+  await view.getByRole('button', { name: 'Advance' }).click()
+  await expect(view.locator('strong').first()).toHaveText('2 Frost 1, 00:00 (Day 2)')
+  await expect(view.locator('.campaign-weather')).toHaveText('Light rain')
+  await page.screenshot({ path: 'test-results/calendar.png' })
+  expect(stored()).toEqual({ gameMinutes: 1440, weather: 'Light rain', calendar: { months: [{ name: 'Frost', days: 30 }, { name: 'Thaw', days: 28 }], year: 1, month: 0, day: 1 } })
+  await app.close()
+
+  const player = await launch('player', (r) => cpSync(file, join(r, 'characters', 'campaign.json')))
+  await player.page.getByRole('tab', { name: /Features/ }).click()
+  const clock = player.page.locator('.play-controls', { hasText: 'Game time' })
+  await expect(clock.locator('strong')).toHaveText('2 Frost 1, 00:00 (Day 2)')
+  await expect(clock.locator('.campaign-weather')).toHaveText('Light rain')
+  await player.app.close()
+})
+
 test('a book monster is copied, changed and fought', async () => {
   const brute = {
     id: 'monster.test-brute.user', kind: 'monster', name: 'Test Brute', size: 'Large', creatureType: 'Giant', ac: 13, hp: { average: 20, dice: '3d10' }, cr: '2', xp: 450, gear: 'Made up club',

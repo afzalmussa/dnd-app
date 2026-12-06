@@ -3,10 +3,11 @@
 // The full custom feature editor (modifiers, timed effects, triggers) is Milestone 4.
 
 import { useEffect, useState } from 'react'
-import type { InfusionInfo } from '../../../shared/api'
+import type { Campaign, InfusionInfo } from '../../../shared/api'
 import { newId } from '../../../shared/character'
 import type { CustomEffect } from '../../../shared/schema/character'
 import type { Activation } from '../../../shared/schema/effects'
+import { campaignDate } from '../../../shared/rules/calendar'
 import { advanceTime, formatGameTime, gameMinutes, isActive, MODIFIER_TARGETS, nextRound, toggleNames } from '../../../shared/rules/effects'
 import { SKILLS } from '../../../shared/coreRules'
 import { infusedCount, infusionLimits, learnableInfusions, setInfused } from '../../../shared/rules/infusions'
@@ -312,9 +313,13 @@ function PlayControls() {
   const toggles = toggleNames(character)
   const [minutes, setMinutes] = useState<number | null>(60)
   const [ended, setEnded] = useState<string[]>([])
-  const [dmClock, setDmClock] = useState(false) // a campaign clock exists, so the DM view sets the time
+  const [campaign, setCampaign] = useState<Campaign | null>(null) // when it exists, the DM view sets the time
   useEffect(() => {
-    void window.api.getCampaign().then((c) => setDmClock(!!c))
+    // A read that fails (the file is half synced) keeps what was last seen.
+    const read = () => void window.api.getCampaign().then((c) => { if (c) setCampaign(c) })
+    read()
+    const timer = setInterval(read, 5000)
+    return () => clearInterval(timer)
   }, [])
   return (
     <Section title="In play">
@@ -326,10 +331,11 @@ function PlayControls() {
           </label>
         ))}
         <span className="small-label">Game time</span>
-        <strong>{formatGameTime(gameMinutes(character))}</strong>
+        <strong>{campaignDate(campaign, gameMinutes(character))}</strong>
+        {campaign?.weather && <span className="campaign-weather">{campaign.weather}</span>}
         <NumberInput value={minutes} min={0} onChange={setMinutes} />
         <span className="muted small">min</span>
-        {dmClock ? <span className="muted small">set in the DM view (campaign clock)</span> : (
+        {campaign ? <span className="muted small">set in the DM view (campaign clock)</span> : (
           <button className="small" onClick={() => update((c) => { setEnded(advanceTime(c, minutes ?? 0)) })}>Advance</button>
         )}
         <button className="small" onClick={() => update((c) => { setEnded(nextRound(c)) })}>Next round</button>

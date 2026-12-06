@@ -135,7 +135,8 @@ Makes `app\release\DMs Toolbox-<version>-win.zip` and a portable `.exe` that run
 
 - **Settings** (toolbar): choose the folder characters are saved in (a shared Google Drive folder works), the folder your corrections and homebrew are saved in, and whether this PC is the DM's.
 - **DM view** (toolbar): all party sheets at a glance (HP, AC, passive Perception, spell slots, resources, conditions). It only reads the folder and never changes a sheet.
-- **Campaign clock:** on the DM's PC (Settings, DM) the DM view can advance the in-game time. It is saved as `campaign.json` in the save folder. Players' apps read it every few seconds and end effects and temporary HP whose time has run out.
+- **Campaign clock:** on the DM's PC (Settings, DM) the DM view can advance the in-game time. It is saved as `campaign.json` in the save folder. Players' apps read it every few seconds and end effects and temporary HP whose time has run out. If the file is there but cannot be read (half synced, or damaged by hand), nothing is written over it and the DM view says so.
+- **Calendar and weather:** in the DM view, **Calendar…** takes your months, one per line with the number of days (`Hammer 30`; a festival is a month of 1 day), and the date of Day 1. The clock then reads like `3 Mirtul 1492, 09:30 (Day 12)`; without a calendar it stays `Day 12, 09:30`. **Weather** is a line you type and **Save**; it never changes by itself. Players see the date and weather beside the game time on the Features tab.
 
 ## Story wiki
 

@@ -27,7 +27,7 @@ import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSe
 import { APP_NAME, PLAYER_EDITION } from './edition'
 import { backupIfDue, runBackup } from './backup'
 import { listMusic, listSounds, safeAudioPath, youtubeTitle } from './audio'
-import type { FolderKey, MusicControl } from '../shared/api'
+import type { Campaign, FolderKey, MusicControl } from '../shared/api'
 import { musicControl, musicState, openYoutubeSignIn, playMusic, stopMusic } from './music'
 import * as wiki from './wikiFiles'
 import { publish } from './wikiPublish'
@@ -102,7 +102,7 @@ function registerHandlers(): void {
   })
   ipcMain.handle('setRole', (_e, role: 'player' | 'dm') => saveSettings({ role: PLAYER_EDITION ? 'player' : role }))
   ipcMain.handle('getCampaign', () => getCampaign())
-  ipcMain.handle('setCampaign', (_e, campaign: { gameMinutes: number }) => setCampaign(campaign))
+  ipcMain.handle('setCampaign', (_e, change: Partial<Campaign>) => setCampaign(change))
   ipcMain.handle('listParty', () => listParty())
   // The window names the campaign it opened with, so one campaign's prep is never read into or saved over another's.
   const sameCampaign = (id: string) => { if (id !== activeCampaignId()) throw new Error('The campaign has changed.') }

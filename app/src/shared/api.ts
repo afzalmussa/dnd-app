@@ -2,6 +2,7 @@
 // src/preload/index.ts provides these; src/main/index.ts answers them.
 // Keeping the list here means both sides agree on names and types.
 
+import type { Calendar } from './rules/calendar'
 import type { Ability, CharacterFile } from './schema/character'
 
 export interface CharacterListEntry {
@@ -204,9 +205,11 @@ export interface WikiPage { content: string; modified: number }
 export type WriteResult = { ok: true; modified: number } | { ok: false; conflict: true; theirs: string; modified: number }
 export type WikiArea = 'notes' | 'party' | 'private'
 
-// The DM's in-game clock, shared through campaign.json in the save folder.
+// The DM's in-game clock, calendar and weather, shared through campaign.json in the save folder.
 export interface Campaign {
   gameMinutes: number
+  calendar?: Calendar | null // null in a change removes it
+  weather?: string
 }
 
 export interface AppApi {
@@ -253,7 +256,8 @@ export interface AppApi {
   onWikiChanged(callback: (area: WikiArea) => void): () => void
   setRole(role: 'player' | 'dm'): Promise<AppSettings>
   getCampaign(): Promise<Campaign | null>
-  setCampaign(campaign: Campaign): Promise<void>
+  // Changes only the fields given. Refused when campaign.json exists but cannot be read.
+  setCampaign(change: Partial<Campaign>): Promise<void>
   // Reads every character file in the DM folder. Never writes to it.
   listParty(): Promise<import('./rules/party').PartyMember[]>
   // The DM's saved fights, tables and scenes for this campaign. Empty, and not saveable, in the players' build.

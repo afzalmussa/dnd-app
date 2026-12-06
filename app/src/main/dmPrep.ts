@@ -14,7 +14,7 @@ export const prepFile = (dir: string, id: string): string => join(dir, `${id}.js
 export const activePrepFile = (): string => prepFile(join(app.getPath('userData'), 'dm-prep'), activeCampaignId())
 
 // Null when there is no file. Any other read error is thrown, so a locked file is never taken for an empty one.
-function readText(path: string): string | null {
+export function readText(path: string): string | null {
   try {
     return readFileSync(path, 'utf8')
   } catch (e) {
@@ -23,7 +23,7 @@ function readText(path: string): string | null {
   }
 }
 
-function parse(text: string): { value: unknown } | null {
+export function parse(text: string): { value: unknown } | null {
   try {
     return { value: JSON.parse(text.replace(/^﻿/, '')) } // Notepad may add a byte order mark
   } catch {
