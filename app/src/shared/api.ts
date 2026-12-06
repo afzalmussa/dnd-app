@@ -336,9 +336,14 @@ export interface AppApi {
   liveForget(giftId: string): Promise<LiveStatus> // refused while that character is connected
   liveStatus(): Promise<LiveStatus>
   onLiveStatus(callback: (status: LiveStatus) => void): () => void
+  // The DM's baked picture of the shared map (a JPEG, at most 3072 px and 5 MB), kept for players; refused with the reason.
+  livePicture(key: string, bytes: Uint8Array): Promise<void>
+  // A player moved their own token; the DM's window applies it and saves.
+  onLivePlayerMove(callback: (m: { characterId: string; tokenId: string; col: number; row: number }) => void): () => void
   // Player, live table. The link belongs to the main process; the page only hears checked messages.
   liveJoin(address: string, code: string, characterId: string): Promise<LiveResult>
   liveLeave(): Promise<void>
   liveClaim(stashItemId: string): Promise<LiveResult>
+  liveMove(tokenId: string, col: number, row: number): Promise<LiveResult>
   onLiveEvent(callback: (event: LiveClientEvent) => void): () => void
 }

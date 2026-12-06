@@ -1,6 +1,7 @@
 // The player's side of the live table: joins the DM's app, reads its server-sent events, and
 // acknowledges a gift only once a saved sheet holds it. The page never touches the network.
 
+import { createHash } from 'node:crypto'
 import { request } from 'node:http'
 import { cleanText, LIMITS, normalizeCode, parseClientMessage, parseHostInput, parseServerMessage, PROTOCOL, type ClientMessage } from '../../shared/live/protocol'
 import type { LiveClientEvent } from '../../shared/api'
@@ -14,6 +15,7 @@ export interface LiveClient {
   join(address: string, code: string, characterId: string): Promise<Result>
   leave(): Promise<void>
   claim(stashItemId: string): Promise<Result>
+  move(tokenId: string, col: number, row: number): Promise<Result>
   saved(character: CharacterFile): void
   // A sheet read from disk: it replaces what was saved, and a gift it lacks that is not yet acknowledged is asked for again.
   loaded(character: CharacterFile): void
@@ -136,6 +138,11 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
       close(msg.reason || 'The DM closed the table.', false)
       return 'ok'
     }
+    // Bytes that are not a JPEG with the stated hash are never passed on.
+    if (msg.type === 'picture') {
+      const bytes = Buffer.from(msg.data, 'base64')
+      if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff || createHash('sha256').update(bytes).digest('hex') !== msg.hash) return 'invalid'
+    }
     if (msg.type === 'gift') {
       received.add(msg.gift.id)
       if (received.size > REMEMBERED_GIFTS) received.delete(received.values().next().value!) // the oldest
@@ -248,6 +255,17 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
       if (r?.status === 200) return { ok: true }
       if (r?.status === 409) return { ok: false, error: 'Someone else took that' }
       return { ok: false, error: r ? `The DM's app refused (${r.status})` : 'Could not reach the DM\'s app' }
+    },
+
+    async move(tokenId, col, row) {
+      const msg = parseClientMessage({ type: 'move', tokenId, col, row })
+      if (!msg) return { ok: false, error: 'That move is not possible' }
+      if (!session || !target) return { ok: false, error: 'Not connected' }
+      const r = await call(target, 'POST', '/v1/send', session, msg)
+      if (r?.status === 200) return { ok: true }
+      if (r?.status === 409) return { ok: false, error: cleanText(r.body?.error, LIMITS.text) || "The DM's app refused that move" }
+      if (r?.status === 429) return { ok: false, error: 'Slow down' }
+      return { ok: false, error: r ? `The DM's app refused (${r.status})` : "Could not reach the DM's app" }
     },
 
     saved(c) {

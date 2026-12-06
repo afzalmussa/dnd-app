@@ -42,6 +42,7 @@ let mainWindow: BrowserWindow | null = null
 const toWindow = (channel: string, data: unknown) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, data) }
 const liveClient = createLiveClient((e) => toWindow('liveEvent', e))
 live.onLiveStatus((status) => toWindow('liveStatus', status))
+live.onLivePlayerMove((m) => toWindow('livePlayerMove', m))
 // Leaves any table before another campaign's files are in play.
 const leaveLive = () => Promise.all([live.liveStop(), liveClient.leave()])
 onScreenStatus((open) => toWindow('screenStatus', open))
@@ -282,10 +283,12 @@ function registerHandlers(): void {
   ipcMain.handle('liveSend', (_e, characterId: unknown, content: unknown) => live.liveSend(characterId, content))
   ipcMain.handle('liveForget', (_e, giftId: unknown) => live.liveForget(giftId))
   ipcMain.handle('liveStatus', () => live.liveStatus())
+  ipcMain.handle('livePicture', (_e, key: unknown, bytes: unknown) => live.livePicture(key, bytes))
   // The client checks each argument's type itself.
   ipcMain.handle('liveJoin', (_e, address: string, code: string, characterId: string) => liveClient.join(address, code, characterId))
   ipcMain.handle('liveLeave', () => liveClient.leave())
   ipcMain.handle('liveClaim', (_e, stashItemId: string) => liveClient.claim(stashItemId))
+  ipcMain.handle('liveMove', (_e, tokenId: string, col: number, row: number) => liveClient.move(tokenId, col, row))
 }
 
 // Images in wiki pages load through wiki-file://<area>/<path>. Only image files inside the two wiki

@@ -1,12 +1,14 @@
 // The DM's live table: the only place holding the server. Every change goes through the live file,
 // then a fresh view to the players and a fresh status to the window.
 
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import type { LiveStatus } from '../../shared/api'
-import { isPrivateAddress, LIMITS, parseGiftContent, type GiftContent } from '../../shared/live/protocol'
+import { isPrivateAddress, LIMITS, PICTURE, parseGiftContent, type GiftContent } from '../../shared/live/protocol'
 import { forgetGift, sendGift, splitToParty, stashAdd, stashRemove, type LiveData } from '../../shared/rules/partyLoot'
+import { imageInfo } from '../mapImages'
+import type { BakedPicture } from '../../shared/rules/playerMap'
 import { prepFile, prepFolder, readPrepFile } from '../dmPrep'
 import { PLAYER_EDITION } from '../edition'
 import { partyIndex } from '../party'
@@ -20,6 +22,12 @@ let campaign: string | null = null // pinned while the table is open, so it neve
 let notify: (status: LiveStatus) => void = () => {}
 
 export const onLiveStatus = (f: (status: LiveStatus) => void): void => { notify = f }
+
+let onMove: (m: { characterId: string; tokenId: string; col: number; row: number }) => void = () => {}
+export const onLivePlayerMove = (f: typeof onMove): void => { onMove = f }
+
+// The newest two baked map pictures, in memory only. Dropped when the table closes (and so on a campaign switch).
+let pictures: BakedPicture[] = []
 
 const liveFile = (): string => (campaign ? join(liveFolder(), `${campaign}.json`) : activeLiveFile())
 
@@ -85,8 +93,8 @@ export async function liveStart(): Promise<LiveStatus> {
           ports,
           party: partyIndex,
           prep: () => readPrepFile(prepFile(prepFolder(), pinned)),
-          pictures: () => [], // wired up with the DM's map picture in the next commit
-          move: () => {},
+          pictures: () => pictures,
+          move: (characterId, tokenId, col, row) => onMove({ characterId, tokenId, col, row }),
           read: () => readLiveFile(liveFile()),
           mutate: (change) => mutateLive(liveFile(), change),
           onChange: pushStatus
@@ -112,8 +120,23 @@ export async function liveStop(): Promise<void> {
   if (!s) return
   server = null
   campaign = null
+  pictures = []
   await s.stop()
   pushStatus()
+}
+
+export function livePicture(key: unknown, bytes: unknown): void {
+  dmOnly()
+  if (typeof key !== 'string' || key.length > 16384) throw new Error('That picture has no valid key.')
+  if (!(bytes instanceof Uint8Array)) throw new Error('No picture bytes given.')
+  if (bytes.length > PICTURE.bytes) throw new Error('The picture for players is too big.')
+  const info = imageInfo(bytes)
+  if (!info || info.type !== 'jpg') throw new Error('The picture for players must be a JPEG.')
+  if (info.width > PICTURE.side || info.height > PICTURE.side) throw new Error('The picture for players is too large in pixels.')
+  const id = `${createHash('sha256').update(bytes).digest('hex')}.jpg`
+  const baked: BakedPicture = { key, id, width: info.width, height: info.height, data: Buffer.from(bytes).toString('base64') }
+  pictures = [baked, ...pictures.filter((p) => p.key !== key)].slice(0, 2)
+  server?.changed()
 }
 
 // DM prep was saved: players see the new view.

@@ -96,6 +96,12 @@ const api: AppApi = {
   liveSend: (characterId, content) => ipcRenderer.invoke('liveSend', characterId, content),
   liveForget: (giftId) => ipcRenderer.invoke('liveForget', giftId),
   liveStatus: () => ipcRenderer.invoke('liveStatus'),
+  livePicture: (key, bytes) => ipcRenderer.invoke('livePicture', key, bytes),
+  onLivePlayerMove: (callback) => {
+    const listener = (_event: unknown, m: { characterId: string; tokenId: string; col: number; row: number }) => callback(m)
+    ipcRenderer.on('livePlayerMove', listener)
+    return () => ipcRenderer.removeListener('livePlayerMove', listener)
+  },
   onLiveStatus: (callback) => {
     const listener = (_event: unknown, status: LiveStatus) => callback(status)
     ipcRenderer.on('liveStatus', listener)
@@ -104,6 +110,7 @@ const api: AppApi = {
   liveJoin: (address, code, characterId) => ipcRenderer.invoke('liveJoin', address, code, characterId),
   liveLeave: () => ipcRenderer.invoke('liveLeave'),
   liveClaim: (stashItemId) => ipcRenderer.invoke('liveClaim', stashItemId),
+  liveMove: (tokenId, col, row) => ipcRenderer.invoke('liveMove', tokenId, col, row),
   onLiveEvent: (callback) => {
     const listener = (_event: unknown, event: LiveClientEvent) => callback(event)
     ipcRenderer.on('liveEvent', listener)

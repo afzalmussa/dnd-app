@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -101,7 +102,7 @@ async function stub(scripts: ((res: ServerResponse) => void)[], sendStatus: numb
       req.setEncoding('utf8').on('data', (c: string) => (body += c)).on('end', () => {
         sends.push(JSON.parse(body))
         res.statusCode = sendStatus.shift() ?? 200
-        res.end('{}')
+        res.end(res.statusCode === 409 ? '{"error":"That is not your token"}' : '{}')
       })
       return
     }
@@ -194,6 +195,48 @@ describe('live table client', () => {
     expect(gifts(events)).toHaveLength(2)
     expect(hero.inventory.filter((i) => i.name === rope.name)).toHaveLength(1)
     expect(hero.liveGifts).toEqual(['g1'])
+  })
+
+  it('a picture whose bytes do not match its hash is not passed on', async () => {
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3])
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    const pic = (b: Buffer, h: string) => ({ type: 'picture', hash: h, width: 4, height: 4, data: b.toString('base64') })
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1])
+    const { port } = await stub([(res) => {
+      res.write(frame(pic(bytes, 'a'.repeat(64)))) // wrong hash
+      res.write(frame(pic(png, createHash('sha256').update(png).digest('hex')))) // right hash, not a JPEG
+      res.write(frame(view))
+    }])
+    const { client, events } = newClient()
+    await client.join(`127.0.0.1:${port}`, 'ABCDEFGH', 'c1')
+    await until(() => events.find((e) => e.type === 'view'))
+    expect(events.some((e) => e.type === 'picture')).toBe(false)
+    expect(hash).toHaveLength(64)
+  })
+
+  it('a good picture and a map reach onEvent', async () => {
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3])
+    const pic = { type: 'picture', hash: createHash('sha256').update(bytes).digest('hex'), width: 4, height: 4, data: bytes.toString('base64') }
+    const { port } = await stub([(res) => {
+      res.write(frame(pic))
+      res.write(frame({ type: 'map', map: null }))
+    }])
+    const { client, events } = newClient()
+    await client.join(`127.0.0.1:${port}`, 'ABCDEFGH', 'c1')
+    await until(() => events.find((e) => e.type === 'map'))
+    expect(events.filter((e) => e.type !== 'status')).toEqual([pic, { type: 'map', map: null }])
+  })
+
+  it('move posts tokenId, col and row and returns the refusal text on 409', async () => {
+    const stubbed = await stub([() => {}], [200, 409, 429])
+    const { client } = newClient()
+    expect(await client.move('t1', 1, 2)).toEqual({ ok: false, error: 'Not connected' })
+    await client.join(`127.0.0.1:${stubbed.port}`, 'ABCDEFGH', 'c1')
+    expect(await client.move('t1', 1, 2)).toEqual({ ok: true })
+    expect(stubbed.sends).toContainEqual({ type: 'move', tokenId: 't1', col: 1, row: 2 })
+    expect(await client.move('t1', 1, 2)).toEqual({ ok: false, error: 'That is not your token' })
+    expect(await client.move('t1', 1, 2)).toEqual({ ok: false, error: 'Slow down' })
+    expect(await client.move('t1', 1.5, 2)).toMatchObject({ ok: false })
   })
 
   it('an invalid event is ignored and an oversized one closes the link', async () => {
