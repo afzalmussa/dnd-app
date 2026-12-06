@@ -21,6 +21,8 @@ import {
 import { getClassData, getEncounterXp, listBackgrounds, listBeasts, listConditions, listFeats, listInfusions, listItems, listSpecies, listSpells, mergedContent } from './dataPack'
 import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
 import { getCampaign, listParty, setCampaign } from './party'
+import { getDmPrep, saveDmPrep } from './dmPrep'
+import type { DmPrep } from '../shared/rules/dmPrep'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
 import { APP_NAME, PLAYER_EDITION } from './edition'
 import { backupIfDue, runBackup } from './backup'
@@ -102,6 +104,10 @@ function registerHandlers(): void {
   ipcMain.handle('getCampaign', () => getCampaign())
   ipcMain.handle('setCampaign', (_e, campaign: { gameMinutes: number }) => setCampaign(campaign))
   ipcMain.handle('listParty', () => listParty())
+  // The window names the campaign it opened with, so one campaign's prep is never read into or saved over another's.
+  const sameCampaign = (id: string) => { if (id !== activeCampaignId()) throw new Error('The campaign has changed.') }
+  ipcMain.handle('getDmPrep', (_e, campaign: string) => { sameCampaign(campaign); return getDmPrep() })
+  ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep) })
   ipcMain.handle('wikiPublish', (_e, scope: 'all' | 'page', path?: string) => publish(scope, path))
   ipcMain.handle('setPlayerFolder', async (event, player: string) => {
     if (loadSettings().role !== 'dm') throw new Error('Only the DM sets player folders.')

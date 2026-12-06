@@ -1,0 +1,83 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { prepFile, readPrepFile, writePrepFile } from '../../src/main/dmPrep'
+import { emptyPrep, enemySummary, readPrep, type DmPrep } from '../../src/shared/rules/dmPrep'
+import { addMonsters, emptyEncounter, saveFight, type MonsterStats } from '../../src/shared/rules/encounter'
+
+const beast = { id: 'monster.mudpup.user', name: 'Mudpup', hp: { average: 9, dice: '2d8' }, ac: 12, xp: 25 } as MonsterStats
+const fight = saveFight(addMonsters(emptyEncounter(), beast, 2), 'Ford')
+const table = { id: 't1', name: 'Odds', text: '1 a\n2 b' }
+const scene = { id: 's1', name: 'Gate', page: { area: 'notes' as const, path: 'Gate.md' }, music: null, loops: [], encounterId: null }
+const good: DmPrep = { encounters: [fight], tables: [table], scenes: [scene] }
+
+describe('reading DM prep', () => {
+  it('gives an empty prep for nothing or nonsense', () => {
+    expect(readPrep(null)).toEqual(emptyPrep())
+    expect(readPrep({ encounters: 'x' })).toEqual(emptyPrep())
+  })
+
+  it('drops malformed entries one by one and keeps the rest', () => {
+    const p = readPrep({
+      encounters: [{ id: 'e', enemies: [] }, { ...fight, enemies: [...fight.enemies, null, { name: 'half' }] }],
+      tables: [{ id: 't2', name: 'Bad', text: 5 }, table],
+      scenes: [{ ...scene, page: { area: 'secret', path: 'x' } }, scene, { ...scene, loops: [{ id: 'l' }] }]
+    })
+    expect(p).toEqual(good)
+  })
+
+  it('names the enemies of a saved fight with counts', () => {
+    const bear = { ...fight.enemies[0], id: 'x', monsterId: null, name: 'Bear' }
+    expect(enemySummary([...fight.enemies, bear], new Map())).toBe('Mudpup ×2, Bear')
+  })
+})
+
+describe('the prep file', () => {
+  let dir: string
+  let path: string
+  const damaged = () => readdirSync(dir).filter((f) => f.startsWith('main.damaged-'))
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'dm-prep-')); path = prepFile(join(dir), 'main') })
+  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('round-trips, and is empty before the first save', () => {
+    expect(readPrepFile(path)).toEqual(emptyPrep())
+    writePrepFile(path, good)
+    writePrepFile(path, good)
+    expect(readPrepFile(path)).toEqual(good)
+    expect(readdirSync(dir)).toEqual(['main.json']) // no .tmp left, no needless copies
+  })
+
+  it('renames a damaged file and never writes over it', () => {
+    writeFileSync(path, '{"encounters": [')
+    expect(readPrepFile(path)).toEqual(emptyPrep())
+    expect(existsSync(path)).toBe(false)
+    writePrepFile(path, good)
+    expect(damaged()).toHaveLength(1)
+    expect(readFileSync(join(dir, damaged()[0]), 'utf8')).toBe('{"encounters": [')
+  })
+
+  it('keeps a file damaged after it was read', () => {
+    writeFileSync(path, 'half')
+    writePrepFile(path, good)
+    expect(readFileSync(join(dir, damaged()[0]), 'utf8')).toBe('half')
+    expect(readPrepFile(path)).toEqual(good)
+  })
+
+  it('keeps a copy before a save would remove entries it could not read', () => {
+    const text = JSON.stringify({ ...good, tables: [table, { id: 't2', name: 'Typo', txt: 'precious' }] })
+    writeFileSync(path, text)
+    writePrepFile(path, readPrepFile(path))
+    expect(readFileSync(join(dir, damaged()[0]), 'utf8')).toBe(text)
+    expect(readPrepFile(path)).toEqual(good)
+  })
+
+  it('reads a file saved with a byte order mark', () => {
+    writeFileSync(path, '﻿' + JSON.stringify(good))
+    expect(readPrepFile(path)).toEqual(good)
+  })
+
+  it('does not treat a file it cannot open as empty', () => {
+    expect(() => readPrepFile(dir)).toThrow() // a folder: any error but "not there"
+  })
+})

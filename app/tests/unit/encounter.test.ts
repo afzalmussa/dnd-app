@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addMonsters, addPlayer, changeHp, emptyEncounter, nextTurn, removeCombatant, totalXp, turnOrder,
+  addMonsters, addPlayer, changeHp, emptyEncounter, loadFight, nextTurn, removeCombatant, saveFight, totalXp, turnOrder,
   type MonsterStats
 } from '../../src/shared/rules/encounter'
 
@@ -43,5 +43,35 @@ describe('encounter tracker', () => {
     const a = s.combatants[0].id
     s = removeCombatant(s, a)
     expect(turnOrder(s)[s.turn].name).toBe('B')
+  })
+})
+
+describe('saved fights', () => {
+  const battle = () => {
+    let s = addPlayer(addPlayer(emptyEncounter(), 'A', 18, 12, 14), 'B', 7, 9, 11)
+    s = addMonsters(s, goblin, 2)
+    s = { ...s, round: 4, turn: 2, combatants: s.combatants.map((c) => (c.player ? c : { ...c, hp: 3, initiative: 15, conditions: ['Prone'], note: 'n' })) }
+    return s
+  }
+
+  it('keeps the enemies only, at full hit points with no initiative', () => {
+    const saved = saveFight(battle(), 'Bridge')
+    expect(saved.name).toBe('Bridge')
+    expect(saved.enemies).toHaveLength(2)
+    for (const e of saved.enemies) expect(e).toMatchObject({ player: false, hp: 10, initiative: null, conditions: ['Prone'], note: 'n' })
+    expect(saveFight(battle(), 'Bridge', 'kept').id).toBe('kept')
+  })
+
+  it('loads over the enemies, keeping the party, with new ids from round 1', () => {
+    const saved = saveFight(battle(), 'Bridge')
+    const now = battle()
+    const s = loadFight(now, saved)
+    expect(s).toMatchObject({ round: 1, turn: 0 })
+    expect(s.combatants.filter((c) => c.player).map((c) => [c.name, c.initiative])).toEqual([['A', null], ['B', null]])
+    const enemies = s.combatants.filter((c) => !c.player)
+    expect(enemies.map((c) => c.name)).toEqual(['Goblin 1', 'Goblin 2'])
+    const used = [...saved.enemies, ...now.combatants].map((c) => c.id)
+    for (const e of enemies) expect(used).not.toContain(e.id)
+    expect(new Set(enemies.map((c) => c.id)).size).toBe(2)
   })
 })

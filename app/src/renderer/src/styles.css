@@ -367,6 +367,9 @@ label:has(> input[type='radio']), label:has(> input[type='checkbox']) { flex-dir
 .hp-controls { display: flex; gap: 0.25rem; align-items: center; }
 
 .encounters { flex: 1; min-height: 0; overflow-y: auto; padding: 0.6rem 1rem; }
+.prepared-list { list-style: none; margin: 0; padding: 0; }
+.prepared-list li { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.prepared-list .actions { margin-left: auto; display: flex; gap: 0.4rem; }
 .encounters-bar { display: flex; flex-wrap: wrap; gap: 0.8rem; align-items: center; margin-bottom: 0.6rem; }
 .encounter-table { width: 100%; border-collapse: collapse; }
 .encounter-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; color: var(--muted); padding: 0.2rem 0.4rem; }

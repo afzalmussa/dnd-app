@@ -2,6 +2,8 @@
 // Pure functions that return new state, so they are easy to test.
 // Difficulty is worked out in difficulty.ts.
 
+import type { SavedEncounter } from './dmPrep'
+
 export interface MonsterStats {
   id: string
   name: string
@@ -112,6 +114,19 @@ export function removeCombatant(state: EncounterState, id: string): EncounterSta
   const after = turnOrder({ ...state, combatants })
   const turn = current && current !== id ? Math.max(0, after.findIndex((c) => c.id === current)) : Math.min(state.turn, Math.max(0, after.length - 1))
   return { ...state, combatants, turn }
+}
+
+// A fight kept for later: the enemies only, rested.
+export function saveFight(state: EncounterState, name: string, id = newCombatantId()): SavedEncounter {
+  const enemies = state.combatants.filter((c) => !c.player).map((c) => ({ ...c, hp: c.hpMax, initiative: null, conditions: [...c.conditions] }))
+  return { id, name, enemies }
+}
+
+// The party stays; the saved enemies replace the current ones.
+export function loadFight(state: EncounterState, saved: SavedEncounter): EncounterState {
+  const players = state.combatants.filter((c) => c.player).map((c) => ({ ...c, initiative: null }))
+  const enemies = saved.enemies.map((c) => ({ ...c, id: newCombatantId(), conditions: [...c.conditions] }))
+  return { combatants: [...players, ...enemies], round: 1, turn: 0 }
 }
 
 export function formatCr(cr: string | null): string {

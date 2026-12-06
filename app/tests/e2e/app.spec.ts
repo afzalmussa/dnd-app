@@ -86,6 +86,48 @@ test("the DM sees an encounter's difficulty", async () => {
   await app.close()
 })
 
+test('a fight saved before the session is loaded later', async () => {
+  const { app, page, root } = await launch('dm')
+  page.on('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  for (let i = 0; i < 2; i++) {
+    await page.getByPlaceholder(/Add enemy/).fill('goblin')
+    await page.locator('.enemy-menu .link-row').first().click()
+  }
+  const enemies = page.locator('tr.enemy')
+  await expect(enemies).toHaveCount(2)
+  const health = await enemies.first().locator('.hp strong').innerText()
+  await enemies.first().getByPlaceholder('amount').fill('3')
+  await enemies.first().getByRole('button', { name: 'Dmg' }).click()
+  await expect(enemies.first().locator('.hp strong')).not.toHaveText(health)
+  await page.getByRole('button', { name: 'Save fight…' }).click()
+  await page.getByLabel('Fight name').fill('Bridge')
+  await page.getByLabel('Fight name').press('Enter')
+  const file = join(root, 'userdata', 'dm-prep', 'main.json')
+  await expect.poll(() => existsSync(file)).toBe(true)
+  await page.getByRole('button', { name: 'Clear enemies' }).click()
+  await expect(enemies).toHaveCount(0)
+  await app.close()
+
+  const again = await relaunch(root)
+  again.page.on('dialog', (d) => void d.accept())
+  await again.page.getByRole('button', { name: 'Prepared', exact: true }).click() // the DM reopens on Encounters
+  const row = again.page.locator('.prepared-list li', { hasText: 'Bridge' })
+  await expect(row).toContainText('×2')
+  await expect(row).toContainText('Total XP')
+  await again.page.screenshot({ path: 'test-results/prepared.png' })
+  await row.getByRole('button', { name: 'Load' }).click()
+  const loaded = again.page.locator('tr.enemy .hp strong')
+  await expect(loaded).toHaveText([health, health])
+  await again.page.getByRole('button', { name: 'Settings' }).click()
+  await again.page.getByRole('button', { name: 'Back up now' }).click()
+  const backups = join(root, 'backups')
+  await expect.poll(() => readdirSync(backups).filter((f) => f.endsWith('.zip')).length).toBeGreaterThan(0)
+  const zip = readdirSync(backups).find((f) => f.endsWith('.zip'))!
+  expect(readFileSync(join(backups, zip)).includes('dm-prep/main.json')).toBe(true) // entry names are stored as plain text
+  await again.app.close()
+})
+
 test('a session recap page is created in the wiki', async () => {
   const { app, page, root } = await launch('dm')
   await page.getByRole('button', { name: 'New session recap' }).click() // the DM starts in the wiki

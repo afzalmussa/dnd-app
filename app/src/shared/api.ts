@@ -256,6 +256,9 @@ export interface AppApi {
   setCampaign(campaign: Campaign): Promise<void>
   // Reads every character file in the DM folder. Never writes to it.
   listParty(): Promise<import('./rules/party').PartyMember[]>
+  // The DM's saved fights, tables and scenes for this campaign. Empty, and not saveable, in the players' build.
+  getDmPrep(): Promise<import('./rules/dmPrep').DmPrep>
+  saveDmPrep(prep: import('./rules/dmPrep').DmPrep): Promise<void>
   // The DMG encounter XP table; null in the players' build, or when missing or invalid.
   getEncounterXp(): Promise<import('./rules/difficulty').EncounterXpTable | null>
   // Book entries merged with your corrections and homebrew (each has `_origin`).

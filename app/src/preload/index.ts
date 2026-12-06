@@ -4,6 +4,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { AppApi } from '../shared/api'
 
+const campaignId = ipcRenderer.sendSync('campaignId') as string
+
 const api: AppApi = {
   listMonsters: () => ipcRenderer.invoke('listMonsters'),
   runBackup: () => ipcRenderer.invoke('runBackup'),
@@ -14,7 +16,7 @@ const api: AppApi = {
   removeMusicFolder: (index) => ipcRenderer.invoke('removeMusicFolder', index),
   musicState: () => ipcRenderer.invoke('musicState'),
   musicControl: (control) => ipcRenderer.invoke('musicControl', control),
-  campaignId: ipcRenderer.sendSync('campaignId') as string,
+  campaignId,
   createCampaign: (name) => ipcRenderer.invoke('createCampaign', name),
   switchCampaign: (id) => ipcRenderer.invoke('switchCampaign', id),
   renameCampaign: (id, name) => ipcRenderer.invoke('renameCampaign', id, name),
@@ -49,6 +51,8 @@ const api: AppApi = {
   getCampaign: () => ipcRenderer.invoke('getCampaign'),
   setCampaign: (campaign) => ipcRenderer.invoke('setCampaign', campaign),
   listParty: () => ipcRenderer.invoke('listParty'),
+  getDmPrep: () => ipcRenderer.invoke('getDmPrep', campaignId),
+  saveDmPrep: (prep) => ipcRenderer.invoke('saveDmPrep', campaignId, prep),
   getEncounterXp: () => ipcRenderer.invoke('getEncounterXp'),
   listContent: (kind) => ipcRenderer.invoke('listContent', kind),
   saveContent: (kind, entry) => ipcRenderer.invoke('saveContent', kind, entry),

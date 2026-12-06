@@ -6,12 +6,16 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEve
 import { CONDITIONS } from '../../../shared/coreRules'
 import { rateEncounter, type EncounterXpTable } from '../../../shared/rules/difficulty'
 import {
-  addMonsters, addPlayer, changeHp, emptyEncounter, nextTurn, removeCombatant, totalXp, turnOrder,
+  addMonsters, addPlayer, changeHp, emptyEncounter, loadFight, nextTurn, removeCombatant, saveFight, totalXp, turnOrder,
   type Combatant, type EncounterState, type MonsterStats
 } from '../../../shared/rules/encounter'
 import type { PartyMember } from '../../../shared/rules/party'
 import { NumberInput } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
+import { PreparedTab } from './PreparedTab'
+import { useDmPrep } from './prepStore'
+
+const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables' }
 
 const SECTION_TITLES: Record<string, string> = { traits: 'Trait', actions: 'Action', bonusActions: 'Bonus action', reactions: 'Reaction', legendaryActions: 'Legendary' }
 const SECTION_ORDER = ['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions']
@@ -120,12 +124,33 @@ function Difficulty({ table, levels, missing, enemyXp }: { table: EncounterXpTab
   )
 }
 
+// Electron has no window.prompt, so the name is asked for here.
+function SaveFightDialog({ onSave, onClose }: { onSave: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState('')
+  return (
+    <div className="modal-backdrop">
+      <form className="modal levelup ask" role="dialog" aria-label="Save fight" onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
+        onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim()) }}>
+        <h3>Save fight</h3>
+        <input autoFocus type="text" className="text-input" aria-label="Fight name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <footer>
+          <button type="button" onClick={onClose}>Cancel</button>
+          <button type="submit" className="primary" disabled={!name.trim()}>Save</button>
+        </footer>
+      </form>
+    </div>
+  )
+}
+
 export function EncountersTab() {
   const [monsters, setMonsters] = useState<MonsterStats[]>([])
   const [party, setParty] = useState<PartyMember[]>([])
   const [state, setState] = useStoredState<EncounterState>(campaignKey('encounter'), emptyEncounter())
   const [amounts, setAmounts] = useState<Record<string, number | null>>({})
   const [xpTable, setXpTable] = useState<EncounterXpTable | null>() // undefined while loading
+  const [view, setView] = useStoredState<string>(campaignKey('encounters.view'), 'fight')
+  const [naming, setNaming] = useState(false)
+  const { prep, change, error } = useDmPrep()
 
   useEffect(() => { void window.api.listMonsters().then((l) => setMonsters(l as MonsterStats[])).catch(() => setMonsters([])) }, [])
   useEffect(() => { void window.api.getEncounterXp().then(setXpTable).catch(() => setXpTable(null)) }, [])
@@ -150,7 +175,19 @@ export function EncountersTab() {
   const order = turnOrder(state)
   const current = order[state.turn]
   const players = state.combatants.filter((c) => c.player)
-  const edit = (id: string, change: (c: Combatant) => Combatant) => setState({ ...state, combatants: state.combatants.map((c) => (c.id === id ? change(c) : c)) })
+  const edit = (id: string, apply: (c: Combatant) => Combatant) => setState({ ...state, combatants: state.combatants.map((c) => (c.id === id ? apply(c) : c)) })
+  const hasEnemies = state.combatants.some((c) => !c.player)
+  const shown = view in VIEWS ? view : 'fight'
+  const rating = (enemyXp: number[]) => xpTable !== undefined && <Difficulty table={xpTable} levels={players.flatMap((c) => live.get(c.name)?.level ?? [])}
+    missing={players.filter((c) => !live.has(c.name)).map((c) => c.name)} enemyXp={enemyXp} />
+
+  function save(name: string) {
+    const old = prep.encounters.find((s) => s.name.toLowerCase() === name.toLowerCase())
+    if (old && !confirm(`Replace the saved fight "${old.name}"?`)) return
+    const saved = saveFight(state, name, old?.id) // the same id, so scenes that use this fight keep it
+    void change((p) => ({ ...p, encounters: old ? p.encounters.map((s) => (s.id === old.id ? saved : s)) : [...p.encounters, saved] }))
+    setNaming(false)
+  }
 
   function playerRow(c: Combatant, active: boolean) {
     const p = live.get(c.name)
@@ -213,14 +250,24 @@ export function EncountersTab() {
 
   return (
     <div className="encounters">
+      <div className="tabs">
+        {Object.entries(VIEWS).map(([id, label]) => <button key={id} className={shown === id ? 'active' : ''} aria-pressed={shown === id} onClick={() => setView(id)}>{label}</button>)}
+      </div>
+      {error && <p className="warning small" role="alert">{error}</p>}
+      {shown === 'prepared' && <PreparedTab prep={prep} monsters={byId} rating={rating}
+        onLoad={(s) => { if (!hasEnemies || confirm(`Replace the enemies in the current fight with "${s.name}"?`)) { setState(loadFight(state, s)); setView('fight') } }}
+        onDelete={(s) => { if (confirm(`Delete the saved fight "${s.name}"?`)) void change((p) => ({ ...p, encounters: p.encounters.filter((x) => x.id !== s.id) })) }} />}
+      {shown === 'tables' && <p className="muted small">No tables yet.</p>}
+      {naming && <SaveFightDialog onSave={save} onClose={() => setNaming(false)} />}
+      {shown === 'fight' && <>
       <div className="encounters-bar">
         <strong>Round {state.round}</strong>
         <button className="primary small" disabled={order.length === 0} onClick={() => setState(nextTurn(state))}>Next turn</button>
         {current && <span className="small">Now: <strong>{current.name}</strong></span>}
         <EnemyPicker monsters={monsters} onPick={(m, n) => setState(addMonsters(state, m, n))} />
         <span className="small"><b>Total XP</b> {totalXp(state).toLocaleString()}</span>
-        {xpTable !== undefined && <Difficulty table={xpTable} levels={players.flatMap((c) => live.get(c.name)?.level ?? [])}
-          missing={players.filter((c) => !live.has(c.name)).map((c) => c.name)} enemyXp={state.combatants.filter((c) => !c.player).map((c) => c.xp)} />}
+        {rating(state.combatants.filter((c) => !c.player).map((c) => c.xp))}
+        <button className="small" disabled={!hasEnemies} onClick={() => setNaming(true)}>Save fight…</button>
         <button className="small danger" onClick={() => { if (confirm('Remove all enemies and reset the round?')) setState({ ...emptyEncounter(), combatants: state.combatants.filter((c) => c.player).map((c) => ({ ...c, initiative: null })) }) }}>Clear enemies</button>
       </div>
       {monsters.length === 0 && <p className="warning small">No monsters found. Run the Monster Manual import (README).</p>}
@@ -228,6 +275,7 @@ export function EncountersTab() {
         <thead><tr><th>Init</th><th>Who</th><th>Health</th><th>Battle line and abilities (hover an ability for what it does)</th><th /></tr></thead>
         <tbody>{order.map((c, i) => (c.player ? playerRow(c, i === state.turn) : enemyRow(c, i === state.turn)))}</tbody>
       </table>
+      </>}
     </div>
   )
 }
