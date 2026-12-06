@@ -95,6 +95,22 @@ describe('maps, handouts and screen in prep', () => {
     expect(readPrep({ ...good, maps: [{ ...map, tokens }] }).maps).toEqual([map])
   })
 
+  it('a stage 4b map without players reads back deep-equal', () => {
+    const p = readPrep({ ...good, maps: [map] })
+    expect(p.maps).toStrictEqual([map])
+    expect('players' in p.maps![0]).toBe(false)
+  })
+
+  it('a map with players: "yes" is kept without players', () => {
+    const p = readPrep({ ...good, maps: [{ ...map, players: 'yes' }] })
+    expect(p.maps).toStrictEqual([map])
+  })
+
+  it('players { shared: true, move: false } round-trips', () => {
+    const m = { ...map, players: { shared: true, move: false } }
+    expect(readPrep({ ...good, maps: [m] }).maps).toStrictEqual([m])
+  })
+
   it('a map round-trips with an unknown extra field kept', () => {
     const extra = { ...map, future: { a: 1 }, tokens: [{ ...token, later: true }] }
     expect(readPrep({ ...good, maps: [extra] }).maps).toEqual([extra])

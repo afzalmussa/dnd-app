@@ -61,7 +61,12 @@ const isMap = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.name, MAP_L
   setGrid({ ...v, tokens: [] } as unknown as GameMap, v.grid as unknown as GameMap['grid']) !== null
 const isHandout = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.title, MAP_LIMITS.title) && str(v.text, MAP_LIMITS.handoutText) &&
   (v.image === null || isImage(v.image))
-const readMap = (m: GameMap): GameMap => ({ ...m, tokens: list(m.tokens, isToken), templates: list(m.templates, isTemplate), pins: list(m.pins, isPin) })
+const isPlayers = (v: unknown) => isObject(v) && typeof v.shared === 'boolean' && typeof v.move === 'boolean'
+function readMap(m: GameMap): GameMap {
+  const { players, ...rest } = m
+  // a bad players value reads as missing; the map stays
+  return { ...rest, tokens: list(m.tokens, isToken), templates: list(m.templates, isTemplate), pins: list(m.pins, isPin), ...(isPlayers(players) ? { players } : {}) }
+}
 const BLANK: ScreenSetting = { show: { kind: 'blank' }, initiative: false, enemyNames: false }
 function readScreen(v: unknown): ScreenSetting {
   if (!isObject(v) || typeof v.initiative !== 'boolean' || typeof v.enemyNames !== 'boolean' || !isObject(v.show)) return { ...BLANK, show: { kind: 'blank' } }

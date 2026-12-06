@@ -65,6 +65,7 @@ export interface GameMap {
   tokens: Token[]
   templates: Template[]
   pins: Pin[]
+  players?: { shared: boolean; move: boolean } // missing = not shared with players
 }
 export interface Handout {
   id: string
