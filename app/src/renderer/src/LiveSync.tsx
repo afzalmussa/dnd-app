@@ -59,6 +59,9 @@ export function LiveSync({ character, update }: { character: CharacterFile; upda
     }
   }), [])
 
+  // A reloaded window loses `joined` while the main process may still hold the link.
+  useEffect(() => { void window.api.liveLeave() }, [])
+
   // The link belongs to the open character: opening another one leaves the table.
   useEffect(() => () => {
     joined = null

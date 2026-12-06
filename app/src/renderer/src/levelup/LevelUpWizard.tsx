@@ -12,6 +12,7 @@ import {
 } from '../../../shared/rules/levelUp'
 import type { Ability } from '../../../shared/schema/character'
 import type { CharacterFile } from '../../../shared/schema/character'
+import { assignKeepingGifts } from '../../../shared/rules/partyLoot'
 import { typedRoll } from '../../../shared/rules/typedRoll'
 import { NumberInput } from '../common/Inputs'
 import { PickList } from '../common/PickList'
@@ -68,7 +69,7 @@ export function LevelUpWizard({ target, onClose }: { target?: number; onClose: (
   function finish() {
     if (!plan || !cls || !data) return
     const result = applyLevelUp(character, plan, choices, cls)
-    update((c) => { Object.assign(c, result.character) })
+    update((c) => { assignKeepingGifts(c, character, result.character) })
     setDone(result)
   }
 

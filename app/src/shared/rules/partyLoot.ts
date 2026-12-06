@@ -126,12 +126,26 @@ export function applyGift(c: CharacterFile, gift: Gift): boolean {
   if (gift.kind === 'item') {
     c.inventory.push({ ...gift.item, id: newId(), equipped: false, attuned: false })
   } else if (gift.kind === 'coins') {
-    for (const k of DENOMINATIONS) c.coins[k] = (Number(c.coins[k]) || 0) + gift.coins[k]
+    for (const k of DENOMINATIONS) if (gift.coins[k] > 0) c.coins[k] = (Number(c.coins[k]) || 0) + gift.coins[k]
   } else if (!c.state.conditions.includes(gift.condition)) {
     c.state.conditions.push(gift.condition)
   }
   c.liveGifts = [...had, gift.id].slice(-REMEMBERED_GIFTS)
   return true
+}
+
+// Puts `after` (a result worked out from `before`) onto a draft, keeping gifts that landed on the draft in between.
+export function assignKeepingGifts(draft: CharacterFile, before: CharacterFile, after: CharacterFile): void {
+  const gifts = (draft.liveGifts ?? []).filter((id) => !(before.liveGifts ?? []).includes(id))
+  if (!gifts.length) { Object.assign(draft, after); return }
+  const items = draft.inventory.filter((i) => !before.inventory.some((b) => b.id === i.id))
+  const delta = DENOMINATIONS.map((k) => (Number(draft.coins[k]) || 0) - (Number(before.coins[k]) || 0))
+  const conditions = draft.state.conditions.filter((x) => !before.state.conditions.includes(x))
+  Object.assign(draft, structuredClone(after))
+  draft.inventory.push(...items)
+  DENOMINATIONS.forEach((k, i) => { draft.coins[k] = (Number(draft.coins[k]) || 0) + delta[i] })
+  for (const x of conditions) if (!draft.state.conditions.includes(x)) draft.state.conditions.push(x)
+  draft.liveGifts = [...(after.liveGifts ?? []), ...gifts].slice(-REMEMBERED_GIFTS)
 }
 
 // The player's app refuses a whole view over one bad string, so everything is cut to fit.

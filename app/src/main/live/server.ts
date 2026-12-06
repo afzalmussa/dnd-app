@@ -161,7 +161,8 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
 
   function endSession(s: Session, reason: string | null): void {
     if (reason !== null) send(s, { type: 'bye', reason })
-    s.stream?.res.end()
+    const res = s.stream?.res
+    res?.end(() => res.destroy()) // end flushes the bye, destroy then frees the socket
     s.stream = null
     sessions.delete(s.id)
   }

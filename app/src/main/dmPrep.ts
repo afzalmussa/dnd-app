@@ -40,26 +40,32 @@ export function damagedName(path: string): string {
   return name()
 }
 
-export function readPrepFile(path: string): DmPrep {
+// Read a kept file; one that is not JSON is renamed away and `empty` returned.
+export function readKept<T>(path: string, read: (raw: unknown) => T, empty: () => T): T {
   const text = readText(path)
-  if (text === null) return emptyPrep()
+  if (text === null) return empty()
   const parsed = parse(text)
-  if (parsed) return readPrep(parsed.value)
+  if (parsed) return read(parsed.value)
   renameSync(path, damagedName(path))
-  return emptyPrep()
+  return empty()
 }
 
-export function writePrepFile(path: string, prep: DmPrep): void {
+// Write a kept file, first setting aside what this write would lose: unreadable text, or fields `read` drops or changes.
+export function writeKept(path: string, data: unknown, read: (raw: unknown) => unknown): void {
   const text = readText(path)
   if (text !== null) {
     const parsed = parse(text)
     if (!parsed) renameSync(path, damagedName(path))
-    else if (!isDeepStrictEqual(readPrep(parsed.value), parsed.value)) copyFileSync(path, damagedName(path)) // this save drops what readPrep skipped
+    else if (!isDeepStrictEqual(read(parsed.value), parsed.value)) copyFileSync(path, damagedName(path))
   }
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, JSON.stringify(prep, null, 2), { encoding: 'utf8', flush: true })
+  writeFileSync(`${path}.tmp`, JSON.stringify(data, null, 2), { encoding: 'utf8', flush: true })
   renameSync(`${path}.tmp`, path)
 }
+
+export const readPrepFile = (path: string): DmPrep => readKept(path, readPrep, emptyPrep)
+
+export const writePrepFile = (path: string, prep: DmPrep): void => writeKept(path, prep, readPrep)
 
 export function getDmPrep(): DmPrep {
   return PLAYER_EDITION ? emptyPrep() : readPrepFile(activePrepFile())

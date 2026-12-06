@@ -3,7 +3,7 @@ import { createBlankCharacter } from '../../src/shared/character'
 import { LIMITS, parseServerMessage, type Gift, type ItemGift, type PlayerView } from '../../src/shared/live/protocol'
 import { emptyPrep, type DmPrep } from '../../src/shared/rules/dmPrep'
 import {
-  applyGift, claimItem, emptyLive, forgetGift, markDelivered, pendingFor, playerView, readLive,
+  applyGift, assignKeepingGifts, claimItem, emptyLive, forgetGift, markDelivered, pendingFor, playerView, readLive,
   sendGift, splitCoins, splitToParty, stashAdd, stashRemove, type LiveData
 } from '../../src/shared/rules/partyLoot'
 import type { Coins } from '../../src/shared/schema/character'
@@ -194,5 +194,32 @@ describe('the player view', () => {
     expect(view.npcs.map((p) => p.name)).toEqual(['(unnamed NPC)', long.slice(0, LIMITS.name)])
     expect(view.stash.items.map((i) => i.id)).toEqual(['ok'])
     expect(view.stash.coins.gp).toBe(LIMITS.coins)
+  })
+})
+
+describe('applying gifts to a sheet', () => {
+  it('leaves coins the gift does not add to as they are', () => {
+    const c = createBlankCharacter()
+    ;(c.coins as unknown as Record<string, unknown>).cp = 'lots'
+    applyGift(c, { id: 'g', kind: 'coins', coins: coins({ gp: 2 }) })
+    expect(c.coins.cp).toBe('lots')
+    expect(c.coins.gp).toBe(2)
+  })
+
+  it('keeps a gift that landed after a result was worked out', () => {
+    const before = createBlankCharacter()
+    const draft = structuredClone(before)
+    applyGift(draft, { id: 'g1', kind: 'coins', coins: coins({ gp: 5 }) })
+    applyGift(draft, { id: 'g2', kind: 'item', item: rope })
+    applyGift(draft, { id: 'g3', kind: 'condition', condition: 'Poisoned' } as Gift)
+    const after = structuredClone(before)
+    after.name = 'Leveled'
+    assignKeepingGifts(draft, before, after)
+    expect(draft.name).toBe('Leveled')
+    expect(draft.coins.gp).toBe(5)
+    expect(draft.inventory.map((i) => i.name)).toEqual([rope.name])
+    expect(draft.state.conditions).toContain('Poisoned')
+    expect(draft.liveGifts).toEqual(['g1', 'g2', 'g3'])
+    expect(applyGift(draft, { id: 'g1', kind: 'coins', coins: coins({ gp: 5 }) })).toBe(false)
   })
 })

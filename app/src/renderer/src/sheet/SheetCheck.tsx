@@ -1,6 +1,7 @@
 // "Check sheet": lists what the books give this character that the sheet lacks, and applies the ticked fixes.
 
 import { useMemo, useState } from 'react'
+import { assignKeepingGifts } from '../../../shared/rules/partyLoot'
 import { applyFixes, checkSheet } from '../../../shared/rules/sheetCheck'
 import { useRulesData } from '../rulesData'
 import { useSheet } from '../SheetContext'
@@ -14,7 +15,7 @@ export function SheetCheck({ onClose }: { onClose: () => void }) {
 
   function apply() {
     const after = applyFixes(character, chosen)
-    update((c) => { Object.assign(c, after) })
+    update((c) => { assignKeepingGifts(c, character, after) })
     onClose()
   }
 
