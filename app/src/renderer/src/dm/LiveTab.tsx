@@ -8,6 +8,9 @@ import { LIMITS, type GiftContent, type ItemGift } from '../../../shared/live/pr
 import { splitCoins } from '../../../shared/rules/partyLoot'
 import type { Coins } from '../../../shared/schema/character'
 import { NumberInput, Section } from '../common/Inputs'
+import './liveMaps'
+import { useDmPrep } from './prepStore'
+import { sharedMap } from '../../../shared/rules/playerMap'
 
 const DENOMINATIONS = ['cp', 'sp', 'ep', 'gp', 'pp'] as const
 const KINDS = { item: 'Item', coins: 'Coins', condition: 'Condition' }
@@ -60,6 +63,7 @@ export function LiveTab() {
 
 function Table({ status, run }: { status: LiveStatus; run: Run }) {
   const [closing, setClosing] = useState(false)
+  const shared = sharedMap(useDmPrep().prep)
   async function close() {
     if (status.party.some((p) => p.connected) && !confirm('Close the table? Everyone connected is dropped.')) return
     setClosing(true)
@@ -83,6 +87,7 @@ function Table({ status, run }: { status: LiveStatus; run: Run }) {
         </div>
         {status.joinsClosed && <p className="warning small" role="alert">Joins closed after too many wrong codes. Press New code to let players join again.</p>}
       </>}
+      {shared && <p className="muted small">Shared map: on</p>}
       <ul className="prepared-list live-party">
         {status.party.map((p) => (
           <li key={p.characterId}>

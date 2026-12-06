@@ -10,10 +10,12 @@ import {
   isRevealed, type GameMap, type Grid, type MapImageRef, type Pin, type Template, type TemplateShape, type Token
 } from '../../../shared/rules/maps'
 import type { PartyMember } from '../../../shared/rules/party'
+import { setPlayersMove, shareMap } from '../../../shared/rules/playerMap'
 import { NameDialog } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
 import { openInWiki } from '../wiki/WikiView'
 import { MapEditor, type MapTool, type TemplateSpec } from './MapEditor'
+import { useLiveMapStatus } from './liveMaps'
 import { useDmPrep } from './prepStore'
 import { wikiPages } from './startScene'
 import { useDraft } from './useDraft'
@@ -119,6 +121,7 @@ export function MapsTab({ state, party, onShowWiki }: { state: EncounterState; p
   const [feetText, setFeetText] = useState('20')
   const [pages, setPages] = useState<PageRef[] | null>(null)
   const [pinMessage, setPinMessage] = useState('')
+  const liveStatus = useLiveMapStatus()
 
   const maps = prep.maps ?? []
   const map = maps.find((m) => m.id === chosen) ?? maps[0]
@@ -228,6 +231,13 @@ export function MapsTab({ state, party, onShowWiki }: { state: EncounterState; p
               <button className="small" onClick={() => update(map.id, (m) => revealAll(m, false))}>Hide all</button>
               <label className="checkbox"><input type="checkbox" checked={map.fog.on} onChange={(e) => fogOff(e.target.checked)} /> Fog</label>
               <button className="primary small" disabled={onScreen} onClick={() => showOnScreen(map)}>{onScreen ? 'On screen' : 'Show on screen'}</button>
+            </div>
+            <div className="play-controls">
+              <label className="checkbox"><input type="checkbox" checked={map.players?.shared === true}
+                onChange={(e) => { const on = e.target.checked; void change((p) => shareMap(p, map.id, on)) }} /> Shared with players</label>
+              <label className="checkbox"><input type="checkbox" checked={map.players?.move === true} disabled={map.players?.shared !== true}
+                onChange={(e) => { const on = e.target.checked; void change((p) => setPlayersMove(p, map.id, on)) }} /> Players can move their tokens</label>
+              {map.players?.shared === true && liveStatus && <span className="warning small" role="alert">{liveStatus}</span>}
             </div>
             <MapEditor key={map.id} map={map} tool={tool} template={spec} selected={selected} onSelect={(id) => { setSelected(id); setPinMessage('') }} onOpenPin={(id) => void openPin(id)} onChange={(fn) => update(map.id, fn)} />
             <p className="muted small">Scroll to zoom, drag with the right button to move the view. Fogged cells are dimmed here and black on the screen; dashed tokens are hidden from the screen.</p>

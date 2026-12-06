@@ -53,6 +53,12 @@ export const savePrepNow = (): Promise<void> => started
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 
+// For code outside React (the live map sender).
+export const subscribePrep = subscribe
+export const currentPrep = (): DmPrep => state.prep
+export const loadPrep = load
+export const changePrep = change
+
 export function useDmPrep(): { prep: DmPrep; change: typeof change; error: string; loaded: boolean } {
   const now = useSyncExternalStore(subscribe, () => state)
   useEffect(() => { void load() }, [])

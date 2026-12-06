@@ -182,6 +182,8 @@ Secrets are only as private as the Drive folder: share each player's folder with
 
 **Party stash (DM):** **Add to stash** takes an item or coins, **Remove** deletes an item. **Split coins** divides each kind of coin among the ticked party members (the connected ones unless you change the ticks), rounded down, never converting; the rest stays in the stash. The stash and the gift list are one file per campaign, `live/<campaign>.json` in the app's data folder.
 
+**Shared map (DM):** on the **Maps** sub-tab, tick **Shared with players** to show one map to the table (only one at a time). Players see its revealed part, with fog black, and your visible tokens; hidden tokens, hidden pins and DM notes never leave this PC. **Players can move their tokens** lets each player drag the token that is theirs onto revealed cells; untick it to lock movement. The picture is made again whenever the fog or grid changes, which can take a moment; if the map is too detailed to share, the Maps tab says so.
+
 **Story (DM):** the **Story** sub-tab keeps quests (title, status) and NPCs (name), each with **What the players know** and **DM notes (never sent)**. New ones are hidden; players see the ones ticked **Revealed**, never the DM notes, and only the first 2000 characters of what they know. Text saves as you type.
 
 DMs Toolbox can host a live table on the local network; Heroes Toolbox joins it. It listens on port 47474 (the next free one up to 47483 if taken) on this PC's IPv4 addresses, and only answers computers on a private network (home or LAN addresses); anything else is cut off. The first time, Windows asks whether to let DMs Toolbox through the firewall: choose **Private networks** only. The app never changes firewall settings.
