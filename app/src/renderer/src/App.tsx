@@ -17,6 +17,7 @@ import { CharacterPicker } from './CharacterPicker'
 import { CreatorWizard } from './creator/CreatorWizard'
 import { PopoutWindow } from './PopoutWindow'
 import { SearchDialog } from './SearchDialog'
+import { LiveSync } from './LiveSync'
 import { Sheet } from './sheet/Sheet'
 import { SheetContext, type SheetContextValue } from './SheetContext'
 import { campaignKey } from './storedState'
@@ -182,6 +183,7 @@ export default function App() {
           <WikiView onClose={() => setWikiPopped(false)} />
         </PopoutWindow>
       )}
+      {character && <LiveSync character={character} update={update} />}
       {showEditor && <ContentEditor onClose={() => setShowEditor(false)} />}
       {showParty && !PLAYER_EDITION && <Suspense fallback={null}><PartyView onClose={() => setShowParty(false)} /></Suspense>}
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onChanged={refreshRole} />}

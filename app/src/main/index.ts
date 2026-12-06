@@ -110,7 +110,11 @@ function registerHandlers(): void {
     }
     return saved
   })
-  ipcMain.handle('setRole', (_e, role: 'player' | 'dm') => saveSettings({ role: PLAYER_EDITION ? 'player' : role }))
+  ipcMain.handle('setRole', async (_e, role: 'player' | 'dm') => {
+    const settings = saveSettings({ role: PLAYER_EDITION ? 'player' : role })
+    if (settings.role !== 'dm') await live.liveStop() // only a DM hosts the table
+    return settings
+  })
   ipcMain.handle('getCampaign', () => getCampaign())
   ipcMain.handle('setCampaign', (_e, change: Partial<Campaign>) => setCampaign(change))
   ipcMain.handle('advanceCampaign', (_e, by: number) => advanceCampaign(by))
@@ -191,7 +195,11 @@ function registerHandlers(): void {
   ipcMain.handle('listSpells', () => listSpells())
   ipcMain.handle('getSaveFolder', () => getSaveFolder())
   ipcMain.handle('listCharacters', () => listCharacters())
-  ipcMain.handle('loadCharacter', (_event, fileName: string) => loadCharacter(fileName))
+  ipcMain.handle('loadCharacter', (_event, fileName: string) => {
+    const result = loadCharacter(fileName)
+    if (result.ok) liveClient.loaded(result.character) // the sheet on disk is now the newest saved one
+    return result
+  })
   ipcMain.handle('saveCharacter', (_event, character: CharacterFile, previous: string | null) => {
     const fileName = saveCharacter(character, previous)
     liveClient.saved(character) // only now may the gifts this sheet holds be acknowledged

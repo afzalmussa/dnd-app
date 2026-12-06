@@ -4,6 +4,7 @@ import type { SpellInfo } from '../../src/shared/api'
 import { createBlankCharacter, normalizeCharacter } from '../../src/shared/character'
 import { applyLevelUp, planLevelUp, type ClassData, type LevelUpChoices, type RulesData, type SubclassData } from '../../src/shared/rules/levelUp'
 import { undoLevelUp } from '../../src/shared/rules/levelUndo'
+import { applyGift } from '../../src/shared/rules/partyLoot'
 import type { CharacterFile } from '../../src/shared/schema/character'
 
 const spell = (name: string, level: number) => ({ id: name, name, level, classLists: ['Cleric'], text: '', ruleset: '2024', book: 'phb24', components: null, concentration: false, ritual: false } as unknown as SpellInfo)
@@ -130,6 +131,18 @@ describe('undo level up', () => {
     const back = undoLevelUp(six)!
     expect(back.manualValues.classes[0].level).toBe(5)
     expect(undoLevelUp(back)!.manualValues.classes[0].level).toBe(4)
+  })
+
+  it('keeps gifts from the live table, so they are neither lost nor applied again', () => {
+    const up = levelUp(testCleric())
+    expect(applyGift(up, { id: 'g1', kind: 'coins', coins: { cp: 0, sp: 0, ep: 0, gp: 10, pp: 0 } })).toBe(true)
+    expect(applyGift(up, { id: 'g2', kind: 'condition', condition: 'Poisoned' })).toBe(true)
+    const undone = undoLevelUp(up)!
+    expect(undone.liveGifts).toEqual(['g1', 'g2'])
+    expect(undone.coins.gp).toBe(10)
+    expect(undone.state.conditions).toEqual(['Poisoned'])
+    expect(applyGift(undone, { id: 'g1', kind: 'coins', coins: { cp: 0, sp: 0, ep: 0, gp: 10, pp: 0 } })).toBe(false)
+    expect(undone.coins.gp).toBe(10)
   })
 
   it('does nothing without a snapshot', () => {

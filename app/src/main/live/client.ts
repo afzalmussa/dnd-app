@@ -15,6 +15,8 @@ export interface LiveClient {
   leave(): Promise<void>
   claim(stashItemId: string): Promise<Result>
   saved(character: CharacterFile): void
+  // A sheet read from disk: it replaces what was saved, and a gift it lacks that is not yet acknowledged is asked for again.
+  loaded(character: CharacterFile): void
   characterId(): string | null
 }
 
@@ -69,8 +71,8 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
   let link = 0 // bumped on every join and close, so callbacks of an older link do nothing
   const received = new Set<string>() // gift ids from this link not yet acknowledged
   const toAck = new Set<string>() // received and saved, waiting for an ack to go through
-  // liveGifts of the newest saved sheet. Kept across links, so a gift saved while the table was gone is acked on the resend.
-  let lastSaved: { characterId: string; ids: Set<string> } | null = null
+  // liveGifts of each character's newest saved sheet. Kept across links, so a gift saved while the table was gone is acked on the resend.
+  const lastSaved = new Map<string, Set<string>>()
   let acking = false
 
   function stopStream(): void {
@@ -137,7 +139,7 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
     if (msg.type === 'gift') {
       received.add(msg.gift.id)
       if (received.size > REMEMBERED_GIFTS) received.delete(received.values().next().value!) // the oldest
-      if (lastSaved?.characterId === character && lastSaved.ids.has(msg.gift.id)) { // already on the saved sheet: a resend after a lost ack
+      if (character && lastSaved.get(character)?.has(msg.gift.id)) { // already on the saved sheet: a resend after a lost ack
         toAck.add(msg.gift.id)
         void flushAcks()
       }
@@ -194,6 +196,16 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
     req.end()
   }
 
+  function saved(c: CharacterFile): Set<string> | null {
+    if (!c || typeof c.id !== 'string') return null
+    const ids = new Set(Array.isArray(c.liveGifts) ? c.liveGifts.filter((x) => typeof x === 'string') : [])
+    lastSaved.set(c.id, ids)
+    if (!session || c.id !== character) return null
+    for (const id of received) if (ids.has(id)) toAck.add(id)
+    void flushAcks()
+    return ids
+  }
+
   return {
     async join(address, code, characterId) {
       const host = typeof address === 'string' ? parseHostInput(address) : null
@@ -239,12 +251,16 @@ export function createLiveClient(onEvent: (e: LiveClientEvent) => void): LiveCli
     },
 
     saved(c) {
-      if (!c || typeof c.id !== 'string') return
-      const ids = new Set(Array.isArray(c.liveGifts) ? c.liveGifts.filter((x) => typeof x === 'string') : [])
-      lastSaved = { characterId: c.id, ids }
-      if (!session || c.id !== character) return
-      for (const id of received) if (ids.has(id)) toAck.add(id)
-      void flushAcks()
+      saved(c)
+    },
+
+    loaded(c) {
+      const ids = saved(c)
+      if (!ids || [...received].every((id) => ids.has(id))) return
+      // A fresh stream gets every pending gift again; callbacks of the old one see a new link and do nothing.
+      link++
+      stopStream()
+      openStream()
     },
 
     characterId: () => character

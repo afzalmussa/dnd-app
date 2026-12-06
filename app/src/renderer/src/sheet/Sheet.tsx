@@ -10,6 +10,7 @@ import { CompanionsTab } from '../tabs/CompanionsTab'
 import { FeaturesTab } from '../tabs/FeaturesTab'
 import { InventoryTab } from '../tabs/InventoryTab'
 import { NotesTab } from '../tabs/NotesTab'
+import { PartyTab } from '../tabs/PartyTab'
 import { SpellsTab } from '../tabs/SpellsTab'
 import { CampaignSync } from './CampaignSync'
 import { LeftColumn } from './LeftColumn'
@@ -22,7 +23,8 @@ const TABS = [
   { id: 'inventory', title: 'Inventory', component: InventoryTab },
   { id: 'features', title: 'Features and Traits', component: FeaturesTab },
   { id: 'companions', title: 'Companions', component: CompanionsTab },
-  { id: 'notes', title: 'Notes', component: NotesTab }
+  { id: 'notes', title: 'Notes', component: NotesTab },
+  { id: 'party', title: 'Party', component: PartyTab }
 ]
 
 export function Sheet(run: LevelRun) {

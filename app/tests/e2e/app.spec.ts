@@ -1487,3 +1487,194 @@ test('the DM opens the table, stocks the stash, queues a gift and writes a hidde
   await expect(again.page.locator('.live-coins')).toHaveText('7 gp')
   await again.app.close()
 })
+
+// The DM's build against the players' build, both on 127.0.0.1. Test Rogue is in both folders, Test Bard in the DM's only.
+const liveRogue = { schemaVersion: 1, id: 'e2erogue', name: 'Test Rogue', manualValues: { classes: [{ name: 'Rogue', subclass: '', level: 3, hitDie: 8 }], maxHp: 21 }, coins: { cp: 0, sp: 0, ep: 0, gp: 5, pp: 0 } }
+const liveBard = { schemaVersion: 1, id: 'e2ebard1', name: 'Test Bard', manualValues: { classes: [{ name: 'Bard', subclass: '', level: 3, hitDie: 8 }], maxHp: 18 } }
+const ROGUE_FILE = 'test-rogue-e2erog.json'
+
+async function openTable(page: Page): Promise<{ address: string; code: string }> {
+  await page.getByRole('button', { name: 'Live table', exact: true }).click()
+  await page.getByRole('button', { name: 'Open the table' }).click()
+  const code = (await page.locator('.live-code').textContent())!
+  const address = (await page.locator('.live-address').first().textContent())!
+  return { address, code }
+}
+
+async function liveTable() {
+  const dm = await launch('dm', (r) => {
+    writeFileSync(join(r, 'characters', ROGUE_FILE), JSON.stringify(liveRogue))
+    writeFileSync(join(r, 'characters', 'test-bard-e2ebar.json'), JSON.stringify(liveBard))
+  })
+  dm.page.on('dialog', (d) => void d.accept())
+  await dm.page.getByRole('button', { name: 'Encounters' }).click()
+  const table = await openTable(dm.page)
+  const player = await launch('player', (r) => writeFileSync(join(r, 'characters', ROGUE_FILE), JSON.stringify(liveRogue)), 'Test Rogue', playerBuild())
+  await player.page.getByRole('tab', { name: 'Party' }).click()
+  return { dm, player, ...table }
+}
+
+async function joinAs(page: Page, address: string, code: string): Promise<void> {
+  await page.getByLabel('Address').fill(address)
+  await page.getByLabel('Code').fill(code)
+  await page.getByRole('button', { name: 'Join' }).click()
+  await expect(page.locator('.live-status')).toHaveText('Connected as Test Rogue')
+}
+
+const rogueRow = (page: Page) => page.locator('.live-party li', { hasText: 'Test Rogue' })
+const ropeRows = (page: Page) => page.locator('table.inventory input[placeholder="Item name"]').evaluateAll((all) => all.filter((i) => (i as HTMLInputElement).value === 'Test rope').length)
+
+test('a player joins with the code; a wrong code is refused', async () => {
+  test.setTimeout(180_000)
+  const { dm, player, address, code } = await liveTable()
+  await player.page.getByLabel('Address').fill(address)
+  await player.page.getByLabel('Code').fill('ZZZZ-ZZZZ')
+  await player.page.getByRole('button', { name: 'Join' }).click()
+  await expect(player.page.getByRole('alert')).toHaveText('Wrong code')
+  await joinAs(player.page, address, code.toLowerCase())
+  await expect(rogueRow(dm.page)).toContainText('connected from 127.0.0.1')
+  await player.page.screenshot({ path: 'test-results/party.png', fullPage: true })
+  await player.app.close()
+  await dm.app.close()
+})
+
+test("the DM's item, gold and condition reach the sheet once, and typed edits stay", async () => {
+  test.setTimeout(180_000)
+  const { dm, player, address, code } = await liveTable()
+  await joinAs(player.page, address, code)
+  await player.page.getByRole('tab', { name: 'Notes' }).click()
+  await player.page.locator('textarea.notes').first().fill('Typed just before the gifts')
+
+  const send = dm.page.locator('.live-send')
+  await send.getByLabel('To', { exact: true }).selectOption({ label: 'Test Rogue' })
+  await send.getByLabel('Item name').fill('Test rope')
+  await send.getByLabel('Notes').fill('Fifty feet')
+  await send.getByRole('button', { name: 'Send' }).click()
+  await send.getByLabel('What to send').selectOption('coins')
+  await send.getByLabel('GP').fill('10')
+  await send.getByRole('button', { name: 'Send' }).click()
+  await send.getByLabel('What to send').selectOption('condition')
+  await send.locator('.gift-form .play-controls select').selectOption('Poisoned')
+  await send.getByRole('button', { name: 'Send' }).click()
+  await expect(dm.page.locator('.live-gifts li', { hasText: 'delivered' })).toHaveCount(3)
+
+  await expect(player.page.locator('textarea.notes').first()).toHaveValue('Typed just before the gifts')
+  await expect(player.page.locator('.tag', { hasText: 'Poisoned' })).toBeVisible()
+  await player.page.getByRole('tab', { name: 'Inventory' }).click()
+  await expect.poll(() => ropeRows(player.page)).toBe(1)
+  await expect(player.page.locator('.coins label', { hasText: 'GP' }).locator('input')).toHaveValue('15')
+  const saved = () => JSON.parse(readFileSync(join(player.root, 'characters', ROGUE_FILE), 'utf8'))
+  await expect.poll(() => saved().notes.general).toBe('Typed just before the gifts')
+  const file = saved()
+  expect(file.inventory.filter((i: { name: string; notes: string }) => i.name === 'Test rope' && i.notes === 'Fifty feet')).toHaveLength(1)
+  expect(file.liveGifts).toHaveLength(3)
+  expect(file.coins.gp).toBe(15)
+
+  await player.page.getByRole('tab', { name: 'Party' }).click()
+  await player.page.getByRole('button', { name: 'Leave' }).click()
+  await expect(player.page.locator('.live-status')).toHaveText('Not connected: You left the table.')
+  await joinAs(player.page, address, code)
+  await player.page.waitForTimeout(1000)
+  await player.page.getByRole('tab', { name: 'Inventory' }).click()
+  expect(await ropeRows(player.page)).toBe(1)
+  expect(saved().inventory.filter((i: { name: string }) => i.name === 'Test rope')).toHaveLength(1)
+  await player.app.close()
+  await dm.app.close()
+})
+
+test('party loot is split and taken', async () => {
+  test.setTimeout(180_000)
+  const { dm, player, address, code } = await liveTable()
+  await joinAs(player.page, address, code)
+  await expect(rogueRow(dm.page)).toContainText('connected from')
+  const stash = dm.page.locator('.live-stash')
+  await stash.getByLabel('Item name').fill('Test lantern')
+  await stash.getByRole('button', { name: 'Add to stash' }).click()
+  await stash.getByLabel('What to add').selectOption('coins')
+  await stash.getByLabel('GP').fill('7')
+  await stash.getByRole('button', { name: 'Add to stash' }).click()
+  await expect(stash.locator('.live-coins')).toHaveText('7 gp')
+  await expect(stash.getByLabel('Test Rogue')).toBeChecked()
+  await stash.getByLabel('Test Bard').check()
+  await stash.getByRole('button', { name: 'Split coins' }).click()
+  await expect(stash.locator('.live-coins')).toHaveText('1 gp')
+  await player.page.getByRole('tab', { name: 'Inventory' }).click()
+  await expect(player.page.locator('.coins label', { hasText: 'GP' }).locator('input')).toHaveValue('8')
+
+  await player.page.getByRole('tab', { name: 'Party' }).click()
+  const playerStash = player.page.locator('.party-stash li', { hasText: 'Test lantern' })
+  await playerStash.getByRole('button', { name: 'Take' }).click()
+  await expect(playerStash).toHaveCount(0)
+  await expect(stash.locator('li', { hasText: 'Test lantern' })).toHaveCount(0)
+  await player.page.getByRole('tab', { name: 'Inventory' }).click()
+  await expect.poll(() => player.page.locator('table.inventory input[placeholder="Item name"]').evaluateAll((all) => all.some((i) => (i as HTMLInputElement).value === 'Test lantern'))).toBe(true)
+  await player.app.close()
+  await dm.app.close()
+})
+
+test('players see revealed quests and NPCs only', async () => {
+  test.setTimeout(180_000)
+  const { dm, player, address, code } = await liveTable()
+  await joinAs(player.page, address, code)
+  const page = dm.page
+  await page.getByRole('button', { name: 'Story', exact: true }).click()
+  const add = async (button: string, label: string, name: string) => {
+    await page.getByRole('button', { name: button }).click()
+    await page.getByLabel(label).fill(name)
+    await page.getByLabel(label).press('Enter')
+  }
+  await add('New quest…', 'Quest title', 'Test hidden quest')
+  await add('New NPC…', 'NPC name', 'Test hidden NPC')
+  await page.getByLabel('What the players know').fill('Hidden NPC text')
+  await add('New quest…', 'Quest title', 'Test bell quest')
+  await page.getByLabel('DM notes (never sent)').fill('SECRET-SENTINEL')
+  await page.getByLabel('DM notes (never sent)').blur()
+  await page.getByLabel('Revealed').check()
+  await page.getByLabel('What the players know').fill('Ring the test bell at noon')
+  await page.getByLabel('What the players know').blur()
+
+  const quests = player.page.locator('.party-quests')
+  await expect(quests).toContainText('Test bell quest')
+  await expect(quests).toContainText('Ring the test bell at noon')
+  const html = await player.page.content()
+  for (const secret of ['SECRET-SENTINEL', 'Test hidden quest', 'Test hidden NPC', 'Hidden NPC text']) expect(html).not.toContain(secret)
+
+  await page.getByLabel('Revealed').uncheck()
+  await expect(quests).not.toContainText('Test bell quest', { timeout: 5_000 })
+  await player.app.close()
+  await dm.app.close()
+})
+
+test('the link stays on the Wiki and ends when another character is opened, or the DM closes the table', async () => {
+  test.setTimeout(180_000)
+  const { dm, player, address, code } = await liveTable()
+  await joinAs(player.page, address, code)
+  await player.page.getByRole('button', { name: 'Wiki' }).click()
+  await expect(player.page.locator('.sheet')).toHaveCount(0)
+  await player.page.waitForTimeout(500)
+  await player.page.getByRole('button', { name: 'Wiki' }).click()
+  await player.page.getByRole('tab', { name: 'Party' }).click()
+  await expect(player.page.locator('.live-status')).toHaveText('Connected as Test Rogue')
+  await expect(rogueRow(dm.page)).toContainText('connected from')
+
+  await player.page.getByRole('button', { name: 'Characters' }).click()
+  await player.page.getByRole('button', { name: 'Blank sheet' }).click()
+  await expect(rogueRow(dm.page)).toContainText('not connected')
+  await player.page.getByRole('button', { name: 'Characters' }).click()
+  await player.page.locator('.picker-list li', { hasText: 'Test Rogue' }).getByRole('button', { name: 'Open' }).click()
+  await player.page.getByRole('tab', { name: 'Party' }).click()
+  await joinAs(player.page, address, code)
+
+  await dm.page.getByRole('button', { name: 'Close the table' }).click()
+  await expect(player.page.locator('.live-status')).toHaveText('Not connected: The DM closed the table.')
+  await expect(player.page.getByText(/^Last seen .*; not connected$/)).toBeVisible()
+
+  // Switching away from the DM role closes the table too.
+  const again = await openTable(dm.page)
+  await joinAs(player.page, again.address, again.code)
+  await dm.page.getByRole('button', { name: 'Settings' }).click()
+  await dm.page.getByLabel('Player').click() // the setting is saved before the radio changes
+  await expect(player.page.locator('.live-status')).toHaveText('Not connected: The DM closed the table.')
+  await player.app.close()
+  await dm.app.close()
+})

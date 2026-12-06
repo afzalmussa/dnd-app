@@ -221,6 +221,44 @@ describe('live table client', () => {
     expect(closed).toMatchObject({ reason: expect.stringMatching(/too much/) })
   })
 
+  it('the saved sheet is remembered per character, and a load replaces it', async () => {
+    const hero = { ...createBlankCharacter(), id: 'c1', liveGifts: ['g1'] }
+    const { client, events } = newClient()
+    client.saved(hero)
+    client.saved({ ...createBlankCharacter(), id: 'c2' }) // another character's save keeps c1's list
+    const first = await startServer()
+    addGift('g1')
+    await client.join(`127.0.0.1:${first.port}`, first.code(), 'c1')
+    await until(() => giftStatus('g1') === 'delivered') // a resend the saved sheet already holds
+    await client.leave()
+
+    addGift('g2')
+    client.loaded({ ...hero, liveGifts: ['g2'] })
+    client.loaded({ ...hero, liveGifts: [] }) // an older file restored: it holds neither
+    await client.join(`127.0.0.1:${first.port}`, first.code(), 'c1')
+    await until(() => gifts(events).some((e) => e.type === 'gift' && e.gift.id === 'g2'))
+    await pause(200)
+    expect(giftStatus('g2')).toBe('pending')
+  })
+
+  it('a load that lacks a gift received but not yet acknowledged asks the DM to send it again', async () => {
+    const server = await startServer()
+    const { client, events } = newClient()
+    await client.join(`127.0.0.1:${server.port}`, server.code(), 'c1')
+    addGift('g1')
+    server.changed()
+    await until(() => gifts(events).length === 1)
+    const hero = { ...createBlankCharacter(), id: 'c1' }
+    client.loaded({ ...hero, id: 'c2' }) // another character: nothing asked
+    client.loaded({ ...hero, liveGifts: [] }) // the sheet was reopened before its autosave
+    await until(() => gifts(events).length === 2)
+    await pause(200)
+    expect(gifts(events)).toHaveLength(2)
+    expect(statuses(events)).not.toContain('closed')
+    client.loaded({ ...hero, liveGifts: ['g1'] })
+    await until(() => giftStatus('g1') === 'delivered')
+  })
+
   it('a failed ack is retried on the next save and on reconnect', async () => {
     const gift = { type: 'gift', gift: { id: 'g1', kind: 'condition', condition: 'Prone' } }
     const fake = await stub([(res) => res.write(frame(gift)), (res) => res.write(frame(view))], [500, 500])
