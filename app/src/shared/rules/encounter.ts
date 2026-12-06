@@ -41,6 +41,9 @@ export interface Combatant {
   xp: number
   conditions: string[]
   note: string
+  inLair?: boolean
+  used?: Record<string, number> // uses spent, by MonsterUse key
+  spent?: string[] // recharge abilities waiting to recharge
 }
 
 export interface EncounterState {
@@ -90,10 +93,13 @@ export function turnOrder(state: EncounterState): Combatant[] {
 
 // Moves to the next creature; after the last one a new round starts.
 export function nextTurn(state: EncounterState): EncounterState {
-  const living = turnOrder(state).length
-  if (living === 0) return state
-  const next = state.turn + 1
-  return next >= living ? { ...state, turn: 0, round: state.round + 1 } : { ...state, turn: next }
+  const order = turnOrder(state)
+  if (order.length === 0) return state
+  const wraps = state.turn + 1 >= order.length
+  const turn = wraps ? 0 : state.turn + 1
+  // Legendary uses refill at the start of the creature's turn.
+  const combatants = state.combatants.map((c) => (c.id === order[turn].id && c.used?.legendary ? { ...c, used: { ...c.used, legendary: 0 } } : c))
+  return { combatants, turn, round: wraps ? state.round + 1 : state.round }
 }
 
 export function changeHp(state: EncounterState, id: string, delta: number): EncounterState {
@@ -118,7 +124,7 @@ export function removeCombatant(state: EncounterState, id: string): EncounterSta
 
 // A fight kept for later: the enemies only, rested.
 export function saveFight(state: EncounterState, name: string, id = newCombatantId()): SavedEncounter {
-  const enemies = state.combatants.filter((c) => !c.player).map((c) => ({ ...c, hp: c.hpMax, initiative: null, conditions: [...c.conditions] }))
+  const enemies = state.combatants.filter((c) => !c.player).map(({ used, spent, ...c }) => ({ ...c, hp: c.hpMax, initiative: null, conditions: [...c.conditions] }))
   return { id, name, enemies }
 }
 

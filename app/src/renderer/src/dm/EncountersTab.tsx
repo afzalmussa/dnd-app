@@ -9,6 +9,7 @@ import {
   addMonsters, addPlayer, changeHp, emptyEncounter, loadFight, nextTurn, removeCombatant, saveFight, totalXp, turnOrder,
   type Combatant, type EncounterState, type MonsterStats
 } from '../../../shared/rules/encounter'
+import { hasLair, markSpent, monsterUses, recharge, returnUse, rollsToRecharge, setInLair, spendUse } from '../../../shared/rules/monsterUses'
 import type { PartyMember } from '../../../shared/rules/party'
 import { NumberInput } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
@@ -57,6 +58,36 @@ function AbilityChips({ m }: { m: MonsterStats }) {
         </span>
       )}
     </span>
+  )
+}
+
+// Limited abilities on one line: a dot per use (click to spend or return), a chip per recharge ability.
+// On the creature's own turn each spent one reminds the DM to roll for it.
+function Uses({ c, m, active, state, onChange }: { c: Combatant; m: MonsterStats; active: boolean; state: EncounterState; onChange: (s: EncounterState) => void }) {
+  const uses = monsterUses(m, !!c.inLair)
+  const lair = hasLair(m)
+  if (!lair && uses.length === 0) return null
+  const spent = (key: string) => !!c.spent?.includes(key)
+  return (
+    <>
+      <div className="uses">
+        {lair && <label><input type="checkbox" checked={!!c.inLair} onChange={(e) => onChange(setInLair(state, c.id, e.target.checked))} /> In lair</label>}
+        {uses.map((u) => (u.kind === 'recharge'
+          ? <button key={u.key} className={`small ${spent(u.key) ? 'spent' : ''}`} title={spent(u.key) ? 'Click: ready again' : 'Click: spent'}
+              onClick={() => onChange((spent(u.key) ? recharge : markSpent)(state, c.id, u.key))}>{u.label}: {spent(u.key) ? 'spent' : 'ready'}</button>
+          : <span key={u.key} className="use">{u.label} {Array.from({ length: u.max }, (_, i) => {
+              const ready = i < u.max - (c.used?.[u.key] ?? 0)
+              return <button key={i} className="dot" aria-label={`${ready ? 'Spend' : 'Return'} ${u.label}`}
+                onClick={() => onChange(ready ? spendUse(state, c.id, u.key, u.max) : returnUse(state, c.id, u.key, u.max))}>{ready ? '●' : '○'}</button>
+            })}</span>))}
+      </div>
+      {active && uses.filter((u) => rollsToRecharge(u) && spent(u.key)).map((u) => (
+        <div key={u.key} className="uses recharge-due">
+          <span>{u.label}: roll d6: recharges on {u.recharge}</span>
+          <button className="small good" onClick={() => onChange(recharge(state, c.id, u.key))}>Recharged</button>
+        </div>
+      ))}
+    </>
   )
 }
 
@@ -150,7 +181,7 @@ export function EncountersTab() {
   const [xpTable, setXpTable] = useState<EncounterXpTable | null>() // undefined while loading
   const [view, setView] = useStoredState<string>(campaignKey('encounters.view'), 'fight')
   const [naming, setNaming] = useState(false)
-  const { prep, change, error } = useDmPrep()
+  const { prep, change, error, loaded } = useDmPrep()
 
   useEffect(() => { void window.api.listMonsters().then((l) => setMonsters(l as MonsterStats[])).catch(() => setMonsters([])) }, [])
   useEffect(() => { void window.api.getEncounterXp().then(setXpTable).catch(() => setXpTable(null)) }, [])
@@ -241,6 +272,7 @@ export function EncountersTab() {
               {CONDITIONS.filter((k) => !c.conditions.includes(k)).map((k) => <option key={k}>{k}</option>)}
             </select>
           </div>
+          {m && <Uses c={c} m={m} active={active} state={state} onChange={setState} />}
           {m && <AbilityChips m={m} />}
         </td>
         <td><button className="small danger" title="Remove" onClick={() => setState(removeCombatant(state, c.id))}>×</button></td>
@@ -267,7 +299,7 @@ export function EncountersTab() {
         <EnemyPicker monsters={monsters} onPick={(m, n) => setState(addMonsters(state, m, n))} />
         <span className="small"><b>Total XP</b> {totalXp(state).toLocaleString()}</span>
         {rating(state.combatants.filter((c) => !c.player).map((c) => c.xp))}
-        <button className="small" disabled={!hasEnemies} onClick={() => setNaming(true)}>Save fight…</button>
+        <button className="small" disabled={!hasEnemies || !loaded} onClick={() => setNaming(true)}>Save fight…</button>
         <button className="small danger" onClick={() => { if (confirm('Remove all enemies and reset the round?')) setState({ ...emptyEncounter(), combatants: state.combatants.filter((c) => c.player).map((c) => ({ ...c, initiative: null })) }) }}>Clear enemies</button>
       </div>
       {monsters.length === 0 && <p className="warning small">No monsters found. Run the Monster Manual import (README).</p>}

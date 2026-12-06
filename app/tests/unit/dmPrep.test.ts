@@ -27,6 +27,11 @@ describe('reading DM prep', () => {
     expect(p).toEqual(good)
   })
 
+  it('keeps the lair mark on saved enemies', () => {
+    const lair = { ...good, encounters: [{ ...fight, enemies: [{ ...fight.enemies[0], inLair: true }] }] }
+    expect(readPrep(lair).encounters[0].enemies[0].inLair).toBe(true)
+  })
+
   it('names the enemies of a saved fight with counts', () => {
     const bear = { ...fight.enemies[0], id: 'x', monsterId: null, name: 'Bear' }
     expect(enemySummary([...fight.enemies, bear], new Map())).toBe('Mudpup ×2, Bear')

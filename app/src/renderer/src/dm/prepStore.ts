@@ -5,12 +5,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { emptyPrep, type DmPrep } from '../../../shared/rules/dmPrep'
 
-let state = { prep: emptyPrep(), error: '' }
+let state = { prep: emptyPrep(), error: '', loaded: false }
 let loading: Promise<boolean> | null = null
 const listeners = new Set<() => void>()
 
-function set(prep: DmPrep, error: string): void {
-  state = { prep, error }
+function set(prep: DmPrep, error: string, loaded = state.loaded): void {
+  state = { prep, error, loaded }
   for (const l of listeners) l()
 }
 
@@ -19,7 +19,7 @@ const reason = (e: unknown) => (e instanceof Error ? e.message : String(e))
 // A failed read is tried again next time; until one works nothing is saved over the file.
 function load(): Promise<boolean> {
   return (loading ??= window.api.getDmPrep().then(
-    (prep) => { set(prep, ''); return true },
+    (prep) => { set(prep, '', true); return true },
     (e) => { loading = null; set(state.prep, `Could not read the prepared fights: ${reason(e)}`); return false }
   ))
 }
@@ -38,7 +38,7 @@ async function change(update: (p: DmPrep) => DmPrep): Promise<void> {
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 
-export function useDmPrep(): { prep: DmPrep; change: typeof change; error: string } {
+export function useDmPrep(): { prep: DmPrep; change: typeof change; error: string; loaded: boolean } {
   const now = useSyncExternalStore(subscribe, () => state)
   useEffect(() => { void load() }, [])
   return { ...now, change }

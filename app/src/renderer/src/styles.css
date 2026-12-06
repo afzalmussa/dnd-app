@@ -380,6 +380,10 @@ label:has(> input[type='radio']), label:has(> input[type='checkbox']) { flex-dir
 .hpbar { height: 5px; background: var(--line); border-radius: 3px; margin: 2px 0; } .hpbar div { height: 100%; background: #3fb950; border-radius: 3px; } .hpbar.enemy div { background: #c1121f; }
 strong.low { color: #ff4d4d; }
 .chip.warn { border-color: #e0b050; cursor: default; }
+.uses { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin-top: 0.25rem; }
+.uses label { display: inline-flex; flex-direction: row; gap: 0.3rem; align-items: center; }
+.uses .dot { background: none; border: none; padding: 0 0.1rem; color: #e0b050; cursor: pointer; }
+.uses .spent { opacity: 0.6; } .uses.recharge-due { color: #e0b050; }
 .ability-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
 .ability-chip { position: relative; display: inline-block; padding: 0 0.45rem; border: 1px solid var(--line); border-radius: 10px; font-size: 0.85em; cursor: help; background: var(--panel-alt); }
 .ability-chip.kind-actions { border-color: var(--accent-dim); } .ability-chip.kind-legendaryActions { border-color: #e0b050; }

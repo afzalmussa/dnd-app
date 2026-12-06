@@ -128,6 +128,48 @@ test('a fight saved before the session is loaded later', async () => {
   await again.app.close()
 })
 
+test('legendary and recharge abilities are tracked through the turns', async () => {
+  const zapper = {
+    id: 'monster.test-zapper.user', name: 'Test Zapper', size: 'Large', creatureType: 'Construct', ac: 14, hp: { average: 30, dice: '4d10' }, cr: '3', xp: 700,
+    sections: { actions: [{ name: 'Zap (Recharge 5–6)', text: 'Made up.' }], legendaryActions: [{ name: '', text: 'Legendary Action Uses: 2. Made up.' }] }
+  }
+  const scout = { schemaVersion: 1, id: 'e2euses', name: 'Test Scout', manualValues: { classes: [{ name: 'Ranger', subclass: '', level: 3, hitDie: 10 }], maxHp: 25 } }
+  const { app, page } = await launch('dm', (r) => {
+    writeFileSync(join(r, 'content', 'monsters.json'), JSON.stringify([zapper]))
+    writeFileSync(join(r, 'characters', 'test-scout-e2euses.json'), JSON.stringify(scout))
+  })
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await expect(page.locator('tr.pc')).toContainText('Test Scout')
+  await page.getByPlaceholder(/Add enemy/).fill('test zapper')
+  await page.locator('.enemy-menu .link-row').first().click()
+  const enemy = page.locator('tr.enemy')
+  await enemy.getByPlaceholder('Init').fill('20')
+  await page.locator('tr.pc').getByPlaceholder('Init').fill('10')
+  await expect(enemy).toHaveClass(/current/)
+  const spend = enemy.getByRole('button', { name: 'Spend Legendary' })
+  const back = enemy.getByRole('button', { name: 'Return Legendary' })
+  await spend.first().click()
+  await spend.first().click()
+  await expect(back).toHaveCount(2)
+  const next = page.getByRole('button', { name: 'Next turn' })
+  await next.click()
+  await expect(back).toHaveCount(2) // not yet its turn
+  await next.click()
+  await expect(spend).toHaveCount(2)
+  await enemy.getByRole('button', { name: 'Zap: ready' }).click()
+  const due = enemy.getByText('roll d6: recharges on 5–6')
+  await expect(due).toBeVisible()
+  await next.click()
+  await expect(due).toHaveCount(0)
+  await next.click()
+  await expect(due).toBeVisible()
+  await page.screenshot({ path: 'test-results/uses.png' })
+  await enemy.getByRole('button', { name: 'Recharged' }).click()
+  await expect(due).toHaveCount(0)
+  await expect(enemy.getByRole('button', { name: 'Zap: ready' })).toBeVisible()
+  await app.close()
+})
+
 test('a session recap page is created in the wiki', async () => {
   const { app, page, root } = await launch('dm')
   await page.getByRole('button', { name: 'New session recap' }).click() // the DM starts in the wiki

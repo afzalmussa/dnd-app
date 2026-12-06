@@ -62,6 +62,16 @@ describe('saved fights', () => {
     expect(saveFight(battle(), 'Bridge', 'kept').id).toBe('kept')
   })
 
+  it('rests limited uses but remembers the lair', () => {
+    const now = battle()
+    const used = { ...now, combatants: now.combatants.map((c) => (c.player ? c : { ...c, inLair: true, used: { legendary: 2 }, spent: ['Zap (Recharge 6)'] })) }
+    for (const e of saveFight(used, 'Bridge').enemies) {
+      expect(e.inLair).toBe(true)
+      expect(e).not.toHaveProperty('used')
+      expect(e).not.toHaveProperty('spent')
+    }
+  })
+
   it('loads over the enemies, keeping the party, with new ids from round 1', () => {
     const saved = saveFight(battle(), 'Bridge')
     const now = battle()
