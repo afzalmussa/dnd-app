@@ -17,6 +17,7 @@ from text_clean import clean_entries, repair_names
 from make_beasts import make_beasts
 from parsers.classes import letters, parse_class, slug
 from parsers.conditions import parse_conditions
+from parsers.encounter_xp import parse_encounter_xp, validate_encounter_xp
 from parsers.artificer import parse_artificer, register_multiclass
 from parsers.backgrounds import parse_backgrounds, parse_text_backgrounds
 from parsers.gear import parse_gear, parse_gear_table
@@ -47,8 +48,8 @@ def main():
     book = books[args.book]
     sections = json.loads((HERE / "sections.json").read_text(encoding="utf-8")).get(args.book, {})
     kind, _, names = (args.only or "").partition(":")
-    if kind not in ("", "classes", "spells", "feats", "species", "subclasses", "backgrounds", "equipment", "magicitems", "monsters"):
-        sys.exit("Implemented so far: classes, subclasses, spells, feats, species, backgrounds, equipment.")
+    if kind not in ("", "classes", "spells", "feats", "species", "subclasses", "backgrounds", "equipment", "magicitems", "monsters", "encounterxp"):
+        sys.exit("Implemented so far: classes, subclasses, spells, feats, species, backgrounds, equipment, magicitems, monsters, encounterxp.")
     wanted = [n for n in names.split(",") if n] if kind == "classes" else []
     wanted = wanted or (list(sections.get("classes", {})) if kind in ("", "classes") else [])
 
@@ -118,6 +119,19 @@ def main():
         (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
         (ROOT / "data-pack" / args.book / "items.json").write_text(json.dumps(magic, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"Magic items: {len(magic)} parsed, {sum(1 for i in magic if i['source']['flags'])} flagged")
+    if kind in ("", "encounterxp") and "encounter_xp" in sections:
+        ex = sections["encounter_xp"]
+        lines, _, _ = load_lines(ROOT / "ocr-cache", args.book, ex["first"], ex["last"], fixes)
+        for read, printed in ex.get("text_repairs", {}).items():
+            lines = [l.replace(read, printed) for l in lines]
+        xp = parse_encounter_xp(lines, ex["first"], fixes)
+        problems = xp["source"]["flags"] = validate_encounter_xp(xp)
+        extras.append("<h2>Encounter XP</h2>" + ("".join(f"<p class='bad'>{p}</p>" for p in problems) or "<p>No problems.</p>"))
+        (ROOT / "data-pack" / args.book).mkdir(parents=True, exist_ok=True)
+        (ROOT / "data-pack" / args.book / "encounter-xp.json").write_text(json.dumps(xp, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"Encounter XP: {sum(1 for l in xp['levels'] if l)} levels, {len(xp['multipliers'])} multipliers, {len(problems)} flag(s)")
+        for p in problems:
+            print(f"  {p}")
     if kind in ("", "backgrounds") and "text_backgrounds" in sections:
         tb = sections["text_backgrounds"]
         feat_file = ROOT / "data-pack" / args.book / "feats.json"

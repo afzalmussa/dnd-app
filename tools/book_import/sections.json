@@ -515,6 +515,15 @@
     }
   },
   "dmg": {
+    "encounter_xp": {
+      "first": 84,
+      "last": 85,
+      "text_repairs": {
+        "1 st so 25 75 100": "1 st 25 50 75 100",
+        "2nd 100 1 50 200": "2nd 50 100 150 200",
+        "x 1 7-10 x 2.5": "1 x 1 7-10 x 2.5"
+      }
+    },
     "magic_items": {
       "first": 150,
       "last": 232

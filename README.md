@@ -59,10 +59,11 @@ Needs Tesseract at `C:\Program Files\Tesseract-OCR`. Output: `data-pack/phb24/cl
 - **D&D-style PDF:** to print in the usual character sheet layout, make the blank template once from any sheet exported by Aurora Builder: `.venv\Scripts\python.exe tools\sheet_template\make_template.py "path\to\sheet.pdf"`. It strips that character's values and writes `data-pack\sheet-template\template.json` (git-ignored, copied into builds with the data pack). Spells and full feature text follow on extra pages. Without the template the PDF uses a plain layout. Gender, age, personality traits, deity and the like are left blank because the app does not store them.
 - All of it reads `data-pack/` (made by the book import). Without it, the lists are empty and you can still type everything by hand.
 
-Re-run the full import: `python tools\book_import\import_books.py --book phb24` (and `xge`, `tce`, `bgg`, `mm`), then `python tools\book_import\multiclass.py`.
+Re-run the full import: `python tools\book_import\import_books.py --book phb24` (and `xge`, `tce`, `bgg`, `dmg`, `mm`), then `python tools\book_import\multiclass.py`.
 
 - The `phb24` run also reads the conditions from the Rules Glossary (`data-pack/phb24/conditions.json`).
 - The `tce` run also reads the Artificer Infusions (`data-pack/tce/infusions.json`).
+- The `dmg` run also reads the 2014 encounter XP thresholds and multipliers (`data-pack/dmg/encounter-xp.json`). To remake only that file: `python tools\book_import\import_books.py --book dmg --only encounterxp`. Problems are printed, listed in the report and kept in the file's `source.flags`.
 - The `mm` run ends with `make_beasts`, which copies the Beast stat blocks to `data-pack/beasts/beasts.json`. To remake only that file: `python tools\book_import\make_beasts.py`.
 
 The Artificer (Tasha's, a legacy 2014 class) is imported by the `tce` run: its table, features, four Artificer Specialists and spell list. Its printed table loses a few "1" digits in the scan; those cells are filled from the Ranger and Paladin half-caster tables and listed in the report. Artificer spells it could not match (not yet imported, such as Longstrider and Expeditious Retreat) are flagged. Prepared spells follow the rule text (Intelligence modifier + half your levels, rounded up), not a table column.
