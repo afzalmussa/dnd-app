@@ -1,5 +1,5 @@
 // The main-process files that hold the DM's own work, in a temporary folder.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,31 +7,48 @@ import { runBackup } from '../../src/main/backup'
 import { advanceCampaign, setCampaign } from '../../src/main/party'
 import { deleteUserEntry, loadUserEntries, saveUserEntry } from '../../src/main/userContent'
 
-const at = vi.hoisted(() => ({ root: '', role: 'dm' }))
+const at = vi.hoisted(() => ({ root: '', role: 'dm', saved: [] as Record<string, unknown>[] }))
 vi.mock('electron', () => ({ app: { getPath: () => at.root } }))
 vi.mock('../../src/main/settings', () => {
   const folder = (name: string) => `${at.root}/${name}`
   return {
     loadSettings: () => ({ role: at.role, saveFolder: folder('characters'), contentFolder: folder('content'), notesFolder: folder('notes'), backupFolder: folder('backups') }),
-    saveSettings: () => undefined, getSaveFolder: () => folder('characters'), activeCampaignId: () => 'main'
+    saveSettings: (change: Record<string, unknown>) => { at.saved.push(change) }, getSaveFolder: () => folder('characters'), activeCampaignId: () => 'main'
   }
 })
 
-beforeEach(() => { at.root = mkdtempSync(join(tmpdir(), 'dnd-main-')); at.role = 'dm'; mkdirSync(join(at.root, 'characters')) })
+beforeEach(() => { at.root = mkdtempSync(join(tmpdir(), 'dnd-main-')); at.role = 'dm'; at.saved = []; mkdirSync(join(at.root, 'characters')) })
 afterEach(() => rmSync(at.root, { recursive: true, force: true }))
 
 describe('backup', () => {
-  it('takes the prep of every campaign, damaged copies included', () => {
+  it('takes the prep of every campaign, damaged copies included', async () => {
     mkdirSync(join(at.root, 'dm-prep'))
     const names = ['main.json', 'other.json', 'main.damaged-1.json']
     for (const n of names) writeFileSync(join(at.root, 'dm-prep', n), '{}')
-    const zip = readFileSync(runBackup().file)
+    const zip = readFileSync((await runBackup()).file)
     for (const n of names) expect(zip.includes(`dm-prep/${n}`)).toBe(true)
   })
-  it('takes the map pictures of every campaign', () => {
+  it('copies map pictures beside the zips once, never into the zip, and never deletes one', async () => {
+    const name = `${'a'.repeat(64)}.png`
+    const copy = join(at.root, 'backups', 'map-images', 'other', name)
     mkdirSync(join(at.root, 'map-images', 'other'), { recursive: true })
-    writeFileSync(join(at.root, 'map-images', 'other', 'a.png'), 'x')
-    expect(readFileSync(runBackup().file).includes('map-images/other/a.png')).toBe(true)
+    writeFileSync(join(at.root, 'map-images', 'other', name), 'x')
+    writeFileSync(join(at.root, 'map-images', 'other', 'notes.txt'), 'not a picture')
+    const first = await runBackup()
+    expect(first.pictures).toBe(1)
+    expect(readFileSync(first.file).includes('map-images')).toBe(false)
+    expect(readFileSync(copy, 'utf8')).toBe('x')
+    expect(readdirSync(join(at.root, 'backups', 'map-images', 'other'))).toEqual([name])
+    const kept = join(at.root, 'backups', 'map-images', 'other', `${'b'.repeat(64)}.png`)
+    writeFileSync(kept, 'from an older PC')
+    expect((await runBackup()).pictures).toBe(0)
+    expect(existsSync(kept)).toBe(true)
+    expect(at.saved.at(-1)).toMatchObject({ backupError: null })
+  })
+  it('keeps why a backup failed, for Settings to show', async () => {
+    writeFileSync(join(at.root, 'backups'), 'a file where the folder should be')
+    await expect(runBackup()).rejects.toThrow()
+    expect(at.saved.at(-1)).toEqual({ backupError: expect.stringMatching(/^The last backup failed/) })
   })
 })
 

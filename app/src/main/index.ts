@@ -2,7 +2,7 @@
 // for file access (see src/shared/api.ts for the list).
 
 import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron'
-import { existsSync, lstatSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { extname } from 'node:path'
 import { join } from 'node:path'
@@ -22,7 +22,7 @@ import { getClassData, getEncounterXp, listBackgrounds, listBeasts, listConditio
 import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
 import { advanceCampaign, getCampaign, listParty, setCampaign } from './party'
 import { getDmPrep, saveDmPrep } from './dmPrep'
-import { importImage, mapImageFolder, mapImagePath } from './mapImages'
+import { importImage, mapImageFolder, serveMapImage } from './mapImages'
 import type { DmPrep } from '../shared/rules/dmPrep'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
 import { APP_NAME, PLAYER_EDITION } from './edition'
@@ -315,21 +315,10 @@ app.whenReady().then(() => {
   })
   // Map and handout pictures: map-image://img/<sha256>.<type>, from the active campaign's folder only. It is
   // registered on the default session, which only the app's own pages use (YouTube windows have their own).
-  protocol.handle('map-image', (request) => {
-    try {
-      if (PLAYER_EDITION) return new Response('Not allowed', { status: 403 })
-      const url = new URL(request.url)
-      const file = url.hostname === 'img' ? mapImagePath(mapImageFolder(), decodeURIComponent(url.pathname.slice(1))) : null
-      if (!file) return new Response('Not allowed', { status: 403 })
-      if (!lstatSync(file).isFile()) return new Response('Not found', { status: 404 }) // a link or folder is never followed
-      return net.fetch(pathToFileURL(file).toString())
-    } catch {
-      return new Response('Not found', { status: 404 })
-    }
-  })
+  protocol.handle('map-image', (request) => (PLAYER_EDITION ? new Response('Not allowed', { status: 403 }) : serveMapImage(request.url, mapImageFolder())))
   registerHandlers()
-  backupIfDue()
   const window = createWindow()
+  void backupIfDue() // after the window exists, so a slow or failing backup never holds up the start
   mainWindow = window
   wiki.startWatching(window)
 })

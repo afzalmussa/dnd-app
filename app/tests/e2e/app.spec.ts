@@ -405,6 +405,13 @@ test('a session recap page is created in the wiki', async () => {
   await app.close()
 })
 
+test('a failed backup is shown in Settings', async () => {
+  const { app, page } = await launch('player', (r) => { rmSync(join(r, 'backups'), { recursive: true }); writeFileSync(join(r, 'backups'), 'a file, not a folder') })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await expect(page.locator('.backup-error')).toContainText('The last backup failed') // the one tried when the app opened
+  await app.close()
+})
+
 test('Back up now writes a zip to the backup folder', async () => {
   const { app, page, root } = await launch('player')
   await page.getByRole('button', { name: 'Settings' }).click()
@@ -451,6 +458,9 @@ test('a map picture is imported by the file dialog and served by hash name only'
   writeFileSync(picked, 'not a picture')
   await app.evaluate(({ dialog }, picked) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [picked] })) as never }, picked)
   expect(await page.evaluate(() => window.api.importMapImage())).toEqual({ error: 'Only PNG, JPEG and WebP pictures can be used.' })
+  // A backup copies the picture beside the zips.
+  await page.evaluate(() => window.api.runBackup())
+  expect(readdirSync(join(root, 'backups', 'map-images', 'main'))).toEqual([id])
   await app.close()
 })
 

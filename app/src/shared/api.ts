@@ -139,6 +139,7 @@ export interface BackupSummary {
   files: number
   bytes: number
   removed: number // older backups deleted to keep the newest 15
+  pictures: number // map pictures newly copied to the map-images folder beside the zips
   at: string
 }
 
@@ -185,6 +186,7 @@ export interface AppSettings {
   backupFolder: string // empty until chosen
   sendFolder: string // "Send to DM" puts the PDF and character file here; empty until chosen
   lastBackup: string | null
+  backupError?: string | null // why the last backup failed; cleared by the next one that works
   activeCampaign: string
   campaigns: { id: string; name: string }[]
   musicFolders: { name: string; folder: string }[]

@@ -20,6 +20,7 @@ export interface CampaignSettings {
   playerFolders: Record<string, string> // DM only: player name -> that player's private folder
   backupFolder: string // where backup zips go (empty until chosen)
   lastBackup: string | null
+  backupError?: string | null // why the last backup failed; cleared by the next one that works
   sendFolder: string // shared folder for "Send to DM"
 }
 
@@ -46,7 +47,7 @@ interface Stored {
   campaigns: Record<string, CampaignSettings & { name: string }>
 }
 
-const CAMPAIGN_KEYS: (keyof CampaignSettings)[] = ['saveFolder', 'dmFolder', 'notesFolder', 'partyWikiFolder', 'privateFolder', 'playerFolders', 'backupFolder', 'lastBackup', 'sendFolder']
+const CAMPAIGN_KEYS: (keyof CampaignSettings)[] = ['saveFolder', 'dmFolder', 'notesFolder', 'partyWikiFolder', 'privateFolder', 'playerFolders', 'backupFolder', 'lastBackup', 'backupError', 'sendFolder']
 
 function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json')

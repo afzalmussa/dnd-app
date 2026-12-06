@@ -3,7 +3,7 @@ import { closeSync, ftruncateSync, mkdtempSync, openSync, readdirSync, rmSync, w
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { checkImage, imageInfo, importImage, mapImagePath } from '../../src/main/mapImages'
+import { checkImage, imageInfo, importImage, mapImagePath, serveMapImage } from '../../src/main/mapImages'
 
 const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
 const be16 = (n: number) => [(n >> 8) & 255, n & 255]
@@ -40,6 +40,23 @@ describe('imageInfo', () => {
     expect(imageInfo(png(1000, 600).slice(0, 20))).toBeNull()
     expect(imageInfo(png(0, 600))).toBeNull()
     expect(imageInfo(jpg(640, 480).slice(0, 25))).toBeNull()
+  })
+  it('takes the first size a decoder would use', () => {
+    const sof = (w: number, h: number) => [0xff, 0xc0, ...be16(17), 8, ...be16(h), ...be16(w), 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]
+    // TEM has no length: read as one, it would skip the real size and find the decoy.
+    const crafted = new Uint8Array([0xff, 0xd8, 0xff, 0x01, ...sof(60000, 60000), ...sof(100, 100)])
+    expect(imageInfo(crafted)).toEqual({ type: 'jpg', width: 60000, height: 60000 })
+    expect(checkImage(crafted)).toMatchObject({ ok: false })
+    expect(imageInfo(new Uint8Array([0xff, 0xd8, 0xff, 0xd0, 0xff, 0xff, ...sof(7, 9)]))).toEqual({ type: 'jpg', width: 7, height: 9 })
+    for (const marker of [0x00, 0xd9, 0xda, 0x02, 0xbf, 0xd8]) {
+      expect(imageInfo(new Uint8Array([0xff, 0xd8, 0xff, marker, 0, 4, 0, 0, ...sof(7, 9)]))).toBeNull()
+    }
+    const longIhdr = png(10, 10); longIhdr[11] = 14
+    expect(imageInfo(longIhdr)).toBeNull()
+    const lossy = webpLossy(10, 10); lossy[23] = 0
+    expect(imageInfo(lossy)).toBeNull()
+    const lossless = webpLossless(10, 10); lossless[20] = 0
+    expect(imageInfo(lossless)).toBeNull()
   })
 })
 
@@ -81,6 +98,28 @@ describe('importImage', () => {
     closeSync(fd)
     expect(await importImage(big, folder)).toEqual({ error: 'The file is larger than 40 MB: make it smaller first.' })
     expect(files()).toEqual([])
+  })
+})
+
+describe('serveMapImage', () => {
+  let folder = ''
+  beforeEach(() => { folder = mkdtempSync(join(tmpdir(), 'dnd-img-')) })
+  afterEach(() => rmSync(folder, { recursive: true, force: true }))
+  const hash = 'a'.repeat(64)
+  it('serves hash names with their own type and no sniffing, and refuses the rest', async () => {
+    writeFileSync(join(folder, `${hash}.webp`), 'w')
+    writeFileSync(join(folder, `${hash}.jpg`), 'j')
+    const ok = await serveMapImage(`map-image://img/${hash}.webp`, folder)
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('Content-Type')).toBe('image/webp')
+    expect(ok.headers.get('X-Content-Type-Options')).toBe('nosniff')
+    expect(await ok.text()).toBe('w')
+    expect((await serveMapImage(`map-image://img/${hash}.jpg`, folder)).headers.get('Content-Type')).toBe('image/jpeg')
+    for (const bad of [`map-image://other/${hash}.jpg`, 'map-image://img/..%2Fx.png', 'map-image://img/..%5Cx.png', 'map-image://img/C%3A%5Cx.png', `map-image://img/a%2F${hash}.jpg`, 'map-image://img/%E0%A4%A']) {
+      expect((await serveMapImage(bad, folder)).status, bad).toBeGreaterThanOrEqual(403)
+    }
+    expect((await serveMapImage(`map-image://img/..%2F${hash}.jpg`, folder)).status).toBe(403)
+    expect((await serveMapImage(`map-image://img/${'c'.repeat(64)}.png`, folder)).status).toBe(404)
   })
 })
 

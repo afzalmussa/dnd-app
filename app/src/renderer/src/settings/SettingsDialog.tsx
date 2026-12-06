@@ -34,7 +34,7 @@ export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; on
     setBackupNote('Backing up…')
     try {
       const r = await window.api.runBackup()
-      setBackupNote(`Saved ${r.files} files (${Math.round(r.bytes / 1024)} KB) to ${r.file}`)
+      setBackupNote(`Saved ${r.files} files (${Math.round(r.bytes / 1024)} KB) to ${r.file}${r.pictures ? `, and ${r.pictures} new map pictures` : ''}`)
       setSettings(await window.api.getSettings())
     } catch (e) {
       setBackupNote((e as Error).message)
@@ -101,7 +101,7 @@ export function SettingsDialog({ onClose, onChanged }: { onClose: () => void; on
                 <h4>{r.label}</h4>
                 <code>{settings[r.key] || '(not set)'}</code>{' '}
                 <button className="small" onClick={() => choose(r.key)}>Choose folder…</button>
-                {r.key === 'backupFolder' && <>{' '}<button className="small" disabled={!settings.backupFolder} onClick={backUp}>Back up now</button> <span className="small">{backupNote || (settings.lastBackup ? `Last backup ${new Date(settings.lastBackup).toLocaleString()}` : '')}</span></>}
+                {r.key === 'backupFolder' && <>{' '}<button className="small" disabled={!settings.backupFolder} onClick={backUp}>Back up now</button> <span className="small">{backupNote || (settings.lastBackup ? `Last backup ${new Date(settings.lastBackup).toLocaleString()}` : '')}</span>{!backupNote && settings.backupError && <span className="small backup-error" role="alert"> {settings.backupError}</span>}</>}
                 <p className="muted small">{r.help}</p>
               </div>
             ))}
