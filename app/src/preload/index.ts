@@ -54,6 +54,7 @@ const api: AppApi = {
   listParty: () => ipcRenderer.invoke('listParty'),
   getDmPrep: () => ipcRenderer.invoke('getDmPrep', campaignId),
   saveDmPrep: (prep) => ipcRenderer.invoke('saveDmPrep', campaignId, prep),
+  importMapImage: () => ipcRenderer.invoke('importMapImage', campaignId),
   getEncounterXp: () => ipcRenderer.invoke('getEncounterXp'),
   listContent: (kind) => ipcRenderer.invoke('listContent', kind),
   saveContent: (kind, entry) => ipcRenderer.invoke('saveContent', kind, entry),

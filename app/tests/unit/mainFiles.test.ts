@@ -28,6 +28,11 @@ describe('backup', () => {
     const zip = readFileSync(runBackup().file)
     for (const n of names) expect(zip.includes(`dm-prep/${n}`)).toBe(true)
   })
+  it('takes the map pictures of every campaign', () => {
+    mkdirSync(join(at.root, 'map-images', 'other'), { recursive: true })
+    writeFileSync(join(at.root, 'map-images', 'other', 'a.png'), 'x')
+    expect(readFileSync(runBackup().file).includes('map-images/other/a.png')).toBe(true)
+  })
 })
 
 describe('your own content', () => {

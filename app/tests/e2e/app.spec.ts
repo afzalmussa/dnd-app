@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -410,6 +410,47 @@ test('Back up now writes a zip to the backup folder', async () => {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Back up now' }).click()
   await expect.poll(() => readdirSync(join(root, 'backups')).filter((f) => f.endsWith('.zip')).length).toBe(1)
+  await app.close()
+})
+
+test('a map picture is imported by the file dialog and served by hash name only', async () => {
+  const { app, page, root } = await launch('dm')
+  const picked = join(root, 'my secret folder', 'cave map.png')
+  mkdirSync(join(root, 'my secret folder'))
+  // A solid-colour picture, made here, picked in a replaced file dialog.
+  writeFileSync(picked, Buffer.from(await app.evaluate(({ nativeImage }) => [...nativeImage.createFromBitmap(Buffer.alloc(40 * 30 * 4, 200), { width: 40, height: 30 }).toPNG()])))
+  await app.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [picked] })) as never
+  }, picked)
+  const ref = await page.evaluate(() => window.api.importMapImage())
+  expect(Object.keys(ref ?? {}).sort()).toEqual(['height', 'id', 'width']) // never the DM's path
+  const { id } = ref as { id: string }
+  expect(ref).toEqual({ id: expect.stringMatching(/^[0-9a-f]{64}\.png$/), width: 40, height: 30 })
+  expect(readdirSync(join(root, 'userdata', 'map-images', 'main'))).toEqual([id])
+  // The page can show it.
+  const size = await page.evaluate(async (id) => {
+    const img = new Image()
+    img.src = `map-image://img/${id}`
+    await img.decode()
+    return [img.naturalWidth, img.naturalHeight]
+  }, id)
+  expect(size).toEqual([40, 30])
+  // Anything but a hash name in the active campaign's folder is refused.
+  symlinkSync(join(root, 'userdata'), join(root, 'userdata', 'map-images', 'main', `${'b'.repeat(64)}.png`), 'junction') // a link is not followed
+  const status = (path: string) => app.evaluate(async ({ net }, path) => (await net.fetch(`map-image://${path}`)).status, path)
+  expect(await status(`img/${id}`)).toBe(200)
+  expect(await status(`other/${id}`)).toBe(403)
+  for (const bad of ['img/..%2Fsettings.json', 'img/..%5C..%5Csettings.json', 'img/%2E%2E/settings.json', 'img/C%3A%5Cx.png', `img/${id.toUpperCase()}`, `img/a%2F${id}`, 'img/x.png']) {
+    expect(await status(bad)).toBe(403)
+  }
+  expect(await status(`img/${'c'.repeat(64)}.png`)).toBe(404)
+  expect(await status(`img/${'b'.repeat(64)}.png`)).toBe(404)
+  // A cancelled dialog gives null; a file of another kind is refused with a reason.
+  await app.evaluate(({ dialog }) => { dialog.showOpenDialog = (async () => ({ canceled: true, filePaths: [] })) as never })
+  expect(await page.evaluate(() => window.api.importMapImage())).toBeNull()
+  writeFileSync(picked, 'not a picture')
+  await app.evaluate(({ dialog }, picked) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [picked] })) as never }, picked)
+  expect(await page.evaluate(() => window.api.importMapImage())).toEqual({ error: 'Only PNG, JPEG and WebP pictures can be used.' })
   await app.close()
 })
 

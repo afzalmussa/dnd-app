@@ -2,7 +2,7 @@
 // for file access (see src/shared/api.ts for the list).
 
 import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron'
-import { existsSync } from 'node:fs'
+import { existsSync, lstatSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { extname } from 'node:path'
 import { join } from 'node:path'
@@ -22,6 +22,7 @@ import { getClassData, getEncounterXp, listBackgrounds, listBeasts, listConditio
 import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
 import { advanceCampaign, getCampaign, listParty, setCampaign } from './party'
 import { getDmPrep, saveDmPrep } from './dmPrep'
+import { importImage, mapImageFolder, mapImagePath } from './mapImages'
 import type { DmPrep } from '../shared/rules/dmPrep'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
 import { APP_NAME, PLAYER_EDITION } from './edition'
@@ -123,6 +124,15 @@ function registerHandlers(): void {
   const sameCampaign = (id: string) => { if (id !== activeCampaignId()) throw new Error('The campaign has changed.') }
   ipcMain.handle('getDmPrep', (_e, campaign: string) => { sameCampaign(campaign); return getDmPrep() })
   ipcMain.handle('saveDmPrep', (_e, campaign: string, prep: DmPrep) => { sameCampaign(campaign); saveDmPrep(prep); live.liveChanged() })
+  ipcMain.handle('importMapImage', async (event, campaign: string) => {
+    if (PLAYER_EDITION) throw new Error('Maps are for the DM.')
+    sameCampaign(campaign)
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const options = { title: 'Choose a map picture', properties: ['openFile' as const], filters: [{ name: 'Pictures (PNG, JPEG, WebP)', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] }
+    const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) return null
+    return importImage(result.filePaths[0], mapImageFolder()) // only the hash name goes back, never the DM's path
+  })
   ipcMain.handle('wikiPublish', (_e, scope: 'all' | 'page', path?: string) => publish(scope, path))
   ipcMain.handle('setPlayerFolder', async (event, player: string) => {
     if (loadSettings().role !== 'dm') throw new Error('Only the DM sets player folders.')
@@ -273,7 +283,8 @@ function registerHandlers(): void {
 // folders are served; the screen's Content Security Policy allows this scheme for images only.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'wiki-file', privileges: { standard: true, secure: true, supportFetchAPI: true } },
-  { scheme: 'audio-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
+  { scheme: 'audio-file', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+  { scheme: 'map-image', privileges: { standard: true, secure: true, supportFetchAPI: true } }
 ])
 const IMAGE_TYPES = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'])
 
@@ -298,6 +309,20 @@ app.whenReady().then(() => {
       const url = new URL(request.url)
       const relative = decodeURIComponent(url.pathname.slice(1))
       return net.fetch(pathToFileURL(safeAudioPath(url.hostname, relative)).toString(), { headers: request.headers })
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
+  // Map and handout pictures: map-image://img/<sha256>.<type>, from the active campaign's folder only. It is
+  // registered on the default session, which only the app's own pages use (YouTube windows have their own).
+  protocol.handle('map-image', (request) => {
+    try {
+      if (PLAYER_EDITION) return new Response('Not allowed', { status: 403 })
+      const url = new URL(request.url)
+      const file = url.hostname === 'img' ? mapImagePath(mapImageFolder(), decodeURIComponent(url.pathname.slice(1))) : null
+      if (!file) return new Response('Not allowed', { status: 403 })
+      if (!lstatSync(file).isFile()) return new Response('Not found', { status: 404 }) // a link or folder is never followed
+      return net.fetch(pathToFileURL(file).toString())
     } catch {
       return new Response('Not found', { status: 404 })
     }
