@@ -68,7 +68,7 @@ export function parseInitiative(raw: unknown): InitiativeInput | null {
 const imageRef = (i: MapImageRef): MapImageRef | null => (IMAGE_ID.test(i.id) ? { id: i.id, width: i.width, height: i.height } : null)
 
 // The revealed-cell bit set, cut to the grid's own bytes; it carries no pixels, only which cells are open.
-function publicFog(map: GameMap, cols: number, rows: number): string | null {
+export function publicFog(map: GameMap, cols: number, rows: number): string | null {
   if (!map.fog.on) return null
   let raw = ''
   try {
