@@ -5,21 +5,23 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { LiveClientEvent, LiveResult } from '../../shared/api'
 import { parseServerMessage, type PlayerView } from '../../shared/live/protocol'
+import type { PlayerMap } from '../../shared/rules/playerMap'
 import { applyGift } from '../../shared/rules/partyLoot'
 import type { CharacterFile } from '../../shared/schema/character'
 import { campaignKey } from './storedState'
 
 type Status = LiveClientEvent & { type: 'status' }
-export interface LiveView { view: PlayerView | null; status: Status | null; seenAt: number | null }
+// map and picture are kept in memory only: a reloaded window waits for the DM to send them again.
+export interface LiveView { view: PlayerView | null; status: Status | null; seenAt: number | null; map: PlayerMap | null; picture: { id: string; src: string } | null }
 
 // The last view is kept per campaign and checked again when read, since anything could have written it.
 function cached(): LiveView {
   try {
     const saved = JSON.parse(localStorage.getItem(campaignKey('live.lastView')) ?? 'null') as { view?: unknown; seenAt?: unknown } | null
     const msg = parseServerMessage({ type: 'view', view: saved?.view })
-    if (msg?.type === 'view' && typeof saved?.seenAt === 'number') return { view: msg.view, status: null, seenAt: saved.seenAt }
+    if (msg?.type === 'view' && typeof saved?.seenAt === 'number') return { view: msg.view, status: null, seenAt: saved.seenAt, map: null, picture: null }
   } catch { /* nothing kept */ }
-  return { view: null, status: null, seenAt: null }
+  return { view: null, status: null, seenAt: null, map: null, picture: null }
 }
 
 let state: LiveView | null = null
@@ -49,7 +51,9 @@ export function LiveSync({ character, update }: { character: CharacterFile; upda
   apply.current = update
 
   useEffect(() => window.api.onLiveEvent((e) => {
-    if (e.type === 'status') set({ status: e })
+    if (e.type === 'status') set(e.state === 'closed' ? { status: e, map: null, picture: null } : { status: e })
+    else if (e.type === 'map') set({ map: e.map })
+    else if (e.type === 'picture') set({ picture: { id: `${e.hash}.jpg`, src: `data:image/jpeg;base64,${e.data}` } })
     else if (e.type === 'view') {
       const seenAt = Date.now()
       set({ view: e.view, seenAt })

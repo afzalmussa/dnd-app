@@ -5,6 +5,7 @@ import { useState } from 'react'
 import type { Coins } from '../../../shared/schema/character'
 import { Section } from '../common/Inputs'
 import { joinTable, useLiveView } from '../LiveSync'
+import { PlayerMapView } from '../maps/PlayerMapView'
 import { useSheet } from '../SheetContext'
 import { useStoredState } from '../storedState'
 
@@ -14,7 +15,7 @@ const coinText = (c: Coins) => DENOMINATIONS.filter((k) => c[k] > 0).map((k) => 
 
 export function PartyTab() {
   const { character } = useSheet()
-  const { view, status, seenAt } = useLiveView()
+  const { view, status, seenAt, map, picture } = useLiveView()
   const [address, setAddress] = useStoredState('live.address', '')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -52,6 +53,7 @@ export function PartyTab() {
         {error && <p className="warning small" role="alert">{error}</p>}
         {view && !connected && seenAt !== null && <p className="muted small">Last seen {new Date(seenAt).toLocaleString()}; not connected</p>}
       </Section>
+      {connected && map && <Section title="Map" className="party-map"><PlayerMapView map={map} picture={picture} /></Section>}
       {view && <>
         <Section title="Party stash" className="party-stash">
           <ul className="prepared-list">

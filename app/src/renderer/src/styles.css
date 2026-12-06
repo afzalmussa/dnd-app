@@ -469,3 +469,5 @@ strong.low { color: #ff4d4d; }
 .party-tab .box { display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
 .party-tab h4 { margin: 0.4rem 0 0.2rem; }
 .party-text { margin: 0; white-space: pre-wrap; }
+.party-map .map-stage { height: 55vh; }
+.map-refusal { margin: 0.3rem 0 0; }

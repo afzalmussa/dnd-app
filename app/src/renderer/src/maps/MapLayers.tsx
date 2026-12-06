@@ -32,7 +32,8 @@ function Fog({ map, opacity }: { map: PublicMap; opacity: number }) {
   }} />
 }
 
-export function MapLayers({ map, fogOpacity, highlight, children }: { map: PublicMap; fogOpacity: number; highlight?: { col: number; row: number }[]; children?: ReactNode }) {
+// `src` is the picture's address when it is not the stored map picture (the players' baked one).
+export function MapLayers({ map, fogOpacity, highlight, src, children }: { map: PublicMap; fogOpacity: number; highlight?: { col: number; row: number }[]; src?: string; children?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState({ scale: 0, x: 0, y: 0 })
   const { width, height } = map.image
@@ -56,10 +57,10 @@ export function MapLayers({ map, fogOpacity, highlight, children }: { map: Publi
   useEffect(() => {
     let stop = false
     const img = new Image()
-    img.src = `map-image://img/${map.image.id}`
+    img.src = src ?? `map-image://img/${map.image.id}`
     img.decode().then(() => { if (!stop) setShown(map.image.id) }, () => { if (!stop) setShown(null) })
     return () => { stop = true }
-  }, [map.image.id])
+  }, [map.image.id, src])
 
   const cell = (col: number, row: number, n = 1): CSSProperties => ({ position: 'absolute', left: offsetX + col * size, top: offsetY + row * size, width: n * size, height: n * size })
   const line = Math.max(1, 1 / (fit.scale || 1))
@@ -69,7 +70,7 @@ export function MapLayers({ map, fogOpacity, highlight, children }: { map: Publi
     <div ref={box} className="map-layers" style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
       <div style={{ position: 'absolute', left: fit.x, top: fit.y, width, height, transform: `scale(${fit.scale})`, transformOrigin: '0 0', overflow: 'hidden' }}>
         {/* only this map's own picture: an old one never shows under a new map's fog */}
-        {shown === map.image.id && <img decoding="async" alt="" src={`map-image://img/${shown}`} style={{ ...fill, width: '100%', height: '100%' }} draggable={false} />}
+        {shown === map.image.id && <img decoding="async" alt="" src={src ?? `map-image://img/${shown}`} style={{ ...fill, width: '100%', height: '100%' }} draggable={false} />}
         {map.grid.show && <div style={{
           position: 'absolute', left: offsetX, top: offsetY, width: width - offsetX, height: height - offsetY, pointerEvents: 'none',
           backgroundImage: `linear-gradient(to right, rgba(0,0,0,0.5) ${line}px, transparent ${line}px), linear-gradient(to bottom, rgba(0,0,0,0.5) ${line}px, transparent ${line}px)`,
