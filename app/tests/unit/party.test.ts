@@ -22,6 +22,7 @@ describe('DM party summary', () => {
       }]
     })
     const m = partyMember('test.json', c)
+    expect(m.characterId).toBe(c.id)
     expect(m.hp).toEqual({ current: 25, max: 40, temp: 3 })
     expect(m.armorClass).toBe(16)
     expect(m.passivePerception).toBe(10 + 2 + 3)

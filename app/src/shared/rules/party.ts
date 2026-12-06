@@ -9,6 +9,7 @@ import { armorClass, classLabel, maxHp, totalLevel, walkSpeed } from './summary'
 
 export interface PartyMember {
   fileName: string
+  characterId: string
   readable: boolean
   error?: string
   name: string
@@ -40,6 +41,7 @@ export function partyMember(fileName: string, c: CharacterFile): PartyMember {
     })
   return {
     fileName,
+    characterId: c.id,
     readable: true,
     name: c.name,
     player: c.player,
@@ -61,7 +63,7 @@ export function partyMember(fileName: string, c: CharacterFile): PartyMember {
 
 export function unreadableMember(fileName: string, error: string): PartyMember {
   return {
-    fileName, readable: false, error, name: fileName, player: '', classLabel: '', level: 0,
+    fileName, characterId: '', readable: false, error, name: fileName, player: '', classLabel: '', level: 0,
     hp: { current: 0, max: 0, temp: 0 }, armorClass: 0, passivePerception: 0, initiative: 0, speed: null,
     slots: [], resources: [], conditions: [], exhaustion: 0, inspiration: false, activeEffects: []
   }

@@ -51,6 +51,47 @@ describe('reading DM prep', () => {
   })
 })
 
+const img = { id: 'a'.repeat(64) + '.png', width: 100, height: 80 }
+const token = { id: 'k', label: 'Gob', color: '#f00', size: 1, col: 2, row: 3, hidden: false, owner: null }
+const map = {
+  id: 'm1', name: 'Cave', image: img, grid: { size: 10, offsetX: 0, offsetY: 0, show: true, feet: 5 },
+  fog: { on: true, cells: '' }, tokens: [token], templates: [], pins: []
+}
+
+describe('maps, handouts and screen in prep', () => {
+  it('a stage 4a prep has no maps, handouts or screen keys and reads back deep-equal', () => {
+    const old = { ...good }
+    expect(readPrep(old)).toStrictEqual(old)
+    expect('maps' in readPrep(old) || 'handouts' in readPrep(old) || 'screen' in readPrep(old)).toBe(false)
+  })
+
+  it('a map with a token whose col is a string keeps the map and drops the token', () => {
+    const p = readPrep({ ...good, maps: [{ ...map, tokens: [{ ...token, col: '2' }, token] }] })
+    expect(p.maps).toEqual([map])
+  })
+
+  it('a map whose image id is ../x.png is dropped', () => {
+    expect(readPrep({ ...good, maps: [{ ...map, image: { ...img, id: '../x.png' } }, map] }).maps).toEqual([map])
+  })
+
+  it('a handout whose image id is not a hash name is dropped', () => {
+    const h = { id: 'h', title: 'Letter', text: 'Hi', image: img }
+    expect(readPrep({ ...good, handouts: [{ ...h, image: { ...img, id: 'x.png' } }, h] }).handouts).toEqual([h])
+  })
+
+  it('a bad screen setting reads as blank', () => {
+    expect(readPrep({ ...good, screen: { show: { kind: 'map' }, initiative: true, enemyNames: false } }).screen)
+      .toEqual({ show: { kind: 'blank' }, initiative: false, enemyNames: false })
+    const s = { show: { kind: 'map', id: 'm1' }, initiative: true, enemyNames: false }
+    expect(readPrep({ ...good, screen: s }).screen).toEqual(s)
+  })
+
+  it('a map round-trips with an unknown extra field kept', () => {
+    const extra = { ...map, future: { a: 1 }, tokens: [{ ...token, later: true }] }
+    expect(readPrep({ ...good, maps: [extra] }).maps).toEqual([extra])
+  })
+})
+
 describe('the prep file', () => {
   let dir: string
   let path: string

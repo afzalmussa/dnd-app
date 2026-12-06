@@ -3,6 +3,7 @@
 
 import type { QuestStatus } from '../live/protocol'
 import type { Combatant, MonsterStats } from './encounter'
+import { IMAGE_ID, MAP_LIMITS, type GameMap, type Handout } from './maps'
 
 export interface SavedEncounter { id: string; name: string; enemies: Combatant[] }
 export interface RandomTable { id: string; name: string; text: string }
@@ -17,8 +18,13 @@ export interface Scene {
 // `text` is what the players know once `revealed`; `dmNotes` never leaves this PC.
 export interface Quest { id: string; title: string; status: QuestStatus; revealed: boolean; text: string; dmNotes: string }
 export interface Npc { id: string; name: string; revealed: boolean; text: string; dmNotes: string }
-// quests and npcs are missing from older files, and stay missing until used.
-export interface DmPrep { encounters: SavedEncounter[]; tables: RandomTable[]; scenes: Scene[]; quests?: Quest[]; npcs?: Npc[] }
+export type ScreenShow = { kind: 'blank' } | { kind: 'map'; id: string } | { kind: 'handout'; id: string }
+export interface ScreenSetting { show: ScreenShow; initiative: boolean; enemyNames: boolean }
+// quests, npcs, maps, handouts and screen are missing from older files, and stay missing until used.
+export interface DmPrep {
+  encounters: SavedEncounter[]; tables: RandomTable[]; scenes: Scene[]; quests?: Quest[]; npcs?: Npc[]
+  maps?: GameMap[]; handouts?: Handout[]; screen?: ScreenSetting
+}
 
 export const emptyPrep = (): DmPrep => ({ encounters: [], tables: [], scenes: [] })
 
@@ -37,6 +43,31 @@ const isScene = (v: unknown) => has(v, 'string', 'id', 'name') &&
 const isStory = (v: unknown, name: 'title' | 'name') => has(v, 'string', 'id', name, 'text', 'dmNotes') && typeof v.revealed === 'boolean'
 const isQuest = (v: unknown) => isStory(v, 'title') && ['active', 'done', 'failed'].includes((v as Raw).status as string)
 
+const str = (v: unknown, max: number) => typeof v === 'string' && v.length <= max
+const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+const nums = (v: Raw, ...keys: string[]) => keys.every((k) => num(v[k]))
+const imageId = (v: unknown) => typeof v === 'string' && IMAGE_ID.test(v)
+const isImage = (v: unknown) => isObject(v) && imageId(v.id) && nums(v, 'width', 'height') && (v.width as number) > 0 && (v.height as number) > 0
+const isToken = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.label, MAP_LIMITS.label) && str(v.color, 40) &&
+  nums(v, 'size', 'col', 'row') && typeof v.hidden === 'boolean' && (v.owner === null || typeof v.owner === 'string')
+const isTemplate = (v: unknown) => isObject(v) && str(v.id, 100) && ['sphere', 'cube', 'cone', 'line'].includes(v.shape as string) &&
+  nums(v, 'feet', 'x', 'y', 'angle') && str(v.color, 40) && typeof v.shown === 'boolean'
+const isPin = (v: unknown) => isObject(v) && str(v.id, 100) && nums(v, 'x', 'y') && str(v.label, MAP_LIMITS.pinLabel) && typeof v.revealed === 'boolean' &&
+  (v.page === null || (isObject(v.page) && typeof v.page.path === 'string' && (v.page.area === 'notes' || v.page.area === 'party')))
+const isMap = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.name, MAP_LIMITS.title) && isImage(v.image) &&
+  isObject(v.grid) && nums(v.grid, 'size', 'offsetX', 'offsetY', 'feet') && typeof v.grid.show === 'boolean' &&
+  isObject(v.fog) && typeof v.fog.on === 'boolean' && typeof v.fog.cells === 'string'
+const isHandout = (v: unknown) => isObject(v) && str(v.id, 100) && str(v.title, MAP_LIMITS.title) && str(v.text, MAP_LIMITS.handoutText) &&
+  (v.image === null || isImage(v.image))
+const readMap = (m: GameMap): GameMap => ({ ...m, tokens: list(m.tokens, isToken), templates: list(m.templates, isTemplate), pins: list(m.pins, isPin) })
+const BLANK: ScreenSetting = { show: { kind: 'blank' }, initiative: false, enemyNames: false }
+function readScreen(v: unknown): ScreenSetting {
+  if (!isObject(v) || typeof v.initiative !== 'boolean' || typeof v.enemyNames !== 'boolean' || !isObject(v.show)) return { ...BLANK, show: { kind: 'blank' } }
+  const s = v.show
+  const ok = s.kind === 'blank' || ((s.kind === 'map' || s.kind === 'handout') && typeof s.id === 'string')
+  return ok ? (v as unknown as ScreenSetting) : { ...BLANK, show: { kind: 'blank' } }
+}
+
 // Entries are passed through as they are, so fields added by a later version survive.
 export function readPrep(raw: unknown): DmPrep {
   const r: Raw = isObject(raw) ? raw : {}
@@ -47,7 +78,10 @@ export function readPrep(raw: unknown): DmPrep {
     tables: list<RandomTable>(r.tables, (t) => has(t, 'string', 'id', 'name', 'text')),
     scenes: list<Scene>(r.scenes, isScene),
     ...('quests' in r ? { quests: list<Quest>(r.quests, isQuest) } : {}),
-    ...('npcs' in r ? { npcs: list<Npc>(r.npcs, (n) => isStory(n, 'name')) } : {})
+    ...('npcs' in r ? { npcs: list<Npc>(r.npcs, (n) => isStory(n, 'name')) } : {}),
+    ...('maps' in r ? { maps: list<GameMap>(r.maps, isMap).map(readMap) } : {}),
+    ...('handouts' in r ? { handouts: list<Handout>(r.handouts, isHandout) } : {}),
+    ...('screen' in r ? { screen: readScreen(r.screen) } : {})
   }
 }
 

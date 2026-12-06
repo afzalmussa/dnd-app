@@ -190,7 +190,7 @@ export default function App() {
       <header className="toolbar">
         <strong className="app-name">{APP_NAME}</strong>
         {campaigns.length > 1 && (
-          <select className="campaign-select" value={activeCampaign} title="Switch campaign" onChange={(e) => { const id = e.target.value; void saveWikiNow().then(() => window.api.switchCampaign(id)).then(() => window.location.reload()) }}>
+          <select className="campaign-select" value={activeCampaign} title="Switch campaign" onChange={(e) => { const id = e.target.value; void saveWikiNow().then(() => (PLAYER_EDITION ? undefined : import('./dm/prepStore').then((m) => m.savePrepNow()))).then(() => window.api.switchCampaign(id)).then(() => window.location.reload()) }}>
             {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         )}

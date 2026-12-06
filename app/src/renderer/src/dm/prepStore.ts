@@ -24,17 +24,32 @@ function load(): Promise<boolean> {
   ))
 }
 
+// Saves are chained on the last, so they reach the file in order. `started` covers each change from the
+// moment it is called, including the wait for the first load; neither promise ever rejects.
+let saving: Promise<void> = Promise.resolve()
+let started: Promise<void> = Promise.resolve()
+
 async function change(update: (p: DmPrep) => DmPrep): Promise<void> {
-  if (!(await load())) return
-  const next = update(state.prep)
-  set(next, state.error)
-  try {
-    await window.api.saveDmPrep(next)
-    set(state.prep, '')
-  } catch (e) {
-    set(state.prep, `Not saved: ${reason(e)}`)
-  }
+  const run = (async () => {
+    if (!(await load())) return
+    const next = update(state.prep)
+    set(next, state.error)
+    saving = saving.then(async () => {
+      try {
+        await window.api.saveDmPrep(next)
+        set(state.prep, '')
+      } catch (e) {
+        set(state.prep, `Not saved: ${reason(e)}`)
+      }
+    })
+    await saving
+  })()
+  started = Promise.all([started, run.catch(() => {})]).then(() => {})
+  await run
 }
+
+// Resolves when every change started so far has finished saving.
+export const savePrepNow = (): Promise<void> => started
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 
