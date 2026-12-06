@@ -166,3 +166,46 @@ describe('normalizeCode', () => {
     expect(normalizeCode(' abcd-efgh ')).toBe('ABCDEFGH')
   })
 })
+
+describe('protocol 2 messages', () => {
+  const map = () => ({
+    picture: { id: 'b'.repeat(64) + '.jpg', width: 100, height: 80 },
+    cols: 10, rows: 8,
+    grid: { size: 10, offsetX: 0, offsetY: 0, show: true, feet: 5 },
+    fog: 'AAEC', canMove: true,
+    tokens: [{ id: 't1', label: 'Orc', color: '#112233', size: 1, col: 2, row: 3, mine: false }],
+    templates: [{ id: 'p1', shape: 'cone', feet: 15, x: 1, y: 2, angle: 0, color: '#aabbcc' }],
+    pins: [{ id: 'n1', label: 'Door', x: 0.5, y: 0.5 }],
+  })
+  const picture = () => ({ type: 'picture', hash: 'a'.repeat(64), width: 10, height: 10, data: '/9j/' })
+
+  it('valid map, null map, picture and move parse to new objects', () => {
+    const m = map()
+    const parsed = parseServerMessage({ type: 'map', map: m, extra: 1 })
+    expect(parsed).toEqual({ type: 'map', map: m })
+    expect(parsed).not.toBe(m)
+    expect(parseServerMessage({ type: 'map', map: null })).toEqual({ type: 'map', map: null })
+    expect(parseServerMessage({ ...picture(), extra: 1 })).toEqual(picture())
+    expect(parseClientMessage({ type: 'move', tokenId: 't1', col: 3, row: 4, x: 1 })).toEqual({ type: 'move', tokenId: 't1', col: 3, row: 4 })
+  })
+  it('bad maps, pictures and moves are null', () => {
+    const bad = (f: (m: ReturnType<typeof map>) => void) => { const m = map(); f(m); return parseServerMessage({ type: 'map', map: m }) }
+    expect(bad((m) => (m.tokens[0].color = 'url(x)'))).toBeNull()
+    expect(bad((m) => (m.tokens[0].label = 'x'.repeat(41)))).toBeNull()
+    expect(bad((m) => (m.tokens[0].col = 1.5))).toBeNull()
+    expect(bad((m) => (m.tokens = Array.from({ length: 201 }, () => m.tokens[0])))).toBeNull()
+    expect(bad((m) => (m.fog = 'not base64!'))).toBeNull()
+    expect(parseServerMessage({ ...picture(), hash: 'a'.repeat(63) })).toBeNull()
+    expect(parseServerMessage({ ...picture(), data: 'not base64!' })).toBeNull()
+    expect(parseClientMessage({ type: 'move', tokenId: 't1', col: 200, row: 0 })).toBeNull()
+    expect(parseClientMessage({ type: 'move', tokenId: 't1', col: 1.5, row: 0 })).toBeNull()
+  })
+  it('never throws on odd input', () => {
+    for (const t of ['map', 'picture'])
+      for (const v of [JSON.parse('{"__proto__":{"a":1}}'), [], 5, null, { type: t, map: [], hash: 5 }]) {
+        expect(() => parseServerMessage(v)).not.toThrow()
+        expect(() => parseServerMessage({ type: t, map: v, picture: v })).not.toThrow()
+      }
+    expect(() => parseClientMessage(JSON.parse('{"type":"move","__proto__":{"a":1}}'))).not.toThrow()
+  })
+})

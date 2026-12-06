@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { claimItem, markDelivered, pendingFor, playerView, type LiveData } from '../../shared/rules/partyLoot'
 import type { DmPrep } from '../../shared/rules/dmPrep'
+import { checkPlayerMove, playerMap, type BakedPicture } from '../../shared/rules/playerMap'
 import { DEFAULT_PORT, isPrivateAddress, LIMITS, normalizeCode, parseClientMessage, parseJoin, PROTOCOL, type ServerMessage } from '../../shared/live/protocol'
 
 const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -33,6 +34,8 @@ export interface LiveServerDeps {
   party(): Map<string, string>
   prep(): DmPrep
   read(): LiveData
+  pictures(): BakedPicture[]
+  move(characterId: string, tokenId: string, col: number, row: number): void
   mutate(change: (d: LiveData) => LiveData | null): LiveData | null
   onChange(): void
   allowAddress?(ip: string): boolean
@@ -61,7 +64,8 @@ interface Session {
   characterId: string
   name: string
   address: string
-  stream: { res: ServerResponse; sent: Set<string>; lastView: string } | null
+  stream: { res: ServerResponse; sent: Set<string>; lastView: string; lastPicture: string; lastMap: string } | null
+  moves: number[] // times of this session's moves in the last second
 }
 
 class Refused extends Error {
@@ -143,6 +147,13 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     } catch {
       return // the next change tries again
     }
+    let pictures: BakedPicture[] = []
+    try {
+      pictures = deps.pictures()
+    } catch {
+      // no pictures: a shared map just waits
+    }
+    const frames = new Map<string, string>() // one picture frame per push, whoever needs it
     const names = [...sessions.values()].map((s) => s.name)
     for (const s of sessions.values()) {
       if (!s.stream) continue
@@ -150,6 +161,24 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
       if (view !== s.stream.lastView) {
         s.stream.lastView = view
         write(s, `data: ${view}\n\n`)
+      }
+      const pm = playerMap(prep, pictures, s.characterId)
+      if (pm.kind !== 'wait') {
+        if (pm.kind === 'ready' && pm.picture.id !== s.stream.lastPicture) {
+          let frame = frames.get(pm.picture.id)
+          if (frame === undefined) {
+            const { id: pid, width, height, data } = pm.picture
+            frame = `data: ${JSON.stringify({ type: 'picture', hash: pid.replace(/\.jpg$/, ''), width, height, data })}\n\n`
+            frames.set(pid, frame)
+          }
+          s.stream.lastPicture = pm.picture.id
+          write(s, frame)
+        }
+        const mapFrame = JSON.stringify({ type: 'map', map: pm.kind === 'ready' ? pm.map : null })
+        if (s.stream && mapFrame !== s.stream.lastMap) {
+          s.stream.lastMap = mapFrame
+          write(s, `data: ${mapFrame}\n\n`)
+        }
       }
       for (const gift of pendingFor(live, s.characterId)) {
         if (!s.stream || s.stream.sent.has(gift.id)) continue
@@ -207,7 +236,7 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     if (old && (old.stream || old.address !== address)) throw new Refused(409, 'That character is already at the table.')
     if (old) endSession(old, null)
     if (sessions.size >= LIMITS.players) throw new Refused(503, 'The table is full.')
-    const s: Session = { id: randomBytes(16).toString('hex'), secret: randomBytes(32).toString('hex'), characterId: request.characterId, name, address, stream: null }
+    const s: Session = { id: randomBytes(16).toString('hex'), secret: randomBytes(32).toString('hex'), characterId: request.characterId, name, address, stream: null, moves: [] }
     sessions.set(s.id, s)
     reply(res, 200, { session: `${s.id}.${s.secret}` })
     changedSessions()
@@ -217,7 +246,7 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     const s = authorize(req, address)
     s.stream?.res.destroy() // the old reader may have stopped reading, so ending it politely could wait forever
     res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'text/event-stream' })
-    const stream = { res, sent: new Set<string>(), lastView: '' }
+    const stream = { res, sent: new Set<string>(), lastView: '', lastPicture: '', lastMap: '{"type":"map","map":null}' }
     s.stream = stream
     res.on('close', () => {
       if (s.stream !== stream) return
@@ -235,6 +264,17 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
       endSession(s, null)
       reply(res, 200, { ok: true })
       changedSessions()
+      return
+    }
+    if (msg.type === 'move') {
+      const t = now()
+      s.moves = s.moves.filter((x) => t - x < 1000)
+      if (s.moves.length >= LIMITS.movesPerSecond) throw new Refused(429, 'Slow down.')
+      s.moves.push(t)
+      const check = checkPlayerMove(deps.prep(), s.characterId, msg.tokenId, msg.col, msg.row)
+      if (!check.ok) throw new Refused(409, check.error)
+      deps.move(s.characterId, msg.tokenId, msg.col, msg.row)
+      reply(res, 200, { ok: true }) // no push here: the DM's save pushes
       return
     }
     const changed = msg.type === 'ack'

@@ -3,6 +3,7 @@
 
 import type { DmPrep } from './dmPrep'
 import { gridDims, isRevealed, moveToken, tokenVisible, type GameMap } from './maps'
+import { PICTURE } from '../live/protocol'
 import { publicFog, publicMap, type PublicMap } from './screenView'
 
 const withMaps = (prep: DmPrep, f: (m: GameMap) => GameMap): DmPrep => ({ ...prep, maps: (prep.maps ?? []).map(f) })
@@ -23,7 +24,7 @@ export function setPlayersMove(prep: DmPrep, mapId: string, move: boolean): DmPr
 
 export const sharedMap = (prep: DmPrep): GameMap | null => prep.maps?.find((m) => m.players?.shared) ?? null
 
-export const PICTURE = { side: 3072, bytes: 5 * 1024 * 1024 } as const
+export { PICTURE }
 
 // The baked picture is current while this string is unchanged; moving a token does not change it.
 export function pictureKey(map: GameMap): string {

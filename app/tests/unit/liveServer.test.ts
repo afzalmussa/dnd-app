@@ -3,6 +3,8 @@ import { connect as connectSocket, createServer as createNetServer, type Socket 
 import { afterEach, describe, expect, it } from 'vitest'
 import { bindTarget, createLiveServer, type LiveServer, type LiveServerDeps } from '../../src/main/live/server'
 import { emptyPrep, type DmPrep } from '../../src/shared/rules/dmPrep'
+import { addToken, newMap, revealAll, moveToken } from '../../src/shared/rules/maps'
+import { pictureKey, setPlayersMove, shareMap, type BakedPicture } from '../../src/shared/rules/playerMap'
 import { emptyLive, sendGift, stashAdd, type LiveData } from '../../src/shared/rules/partyLoot'
 
 const MINUTE = 60_000
@@ -15,6 +17,8 @@ let clock = 1_000_000
 let live: LiveData = emptyLive()
 let prep: DmPrep = emptyPrep()
 let ids = 0
+let pictures: BakedPicture[] = []
+let moves: unknown[][] = []
 
 async function start(extra: Partial<LiveServerDeps> = {}): Promise<LiveServer> {
   server = await createLiveServer({
@@ -22,6 +26,8 @@ async function start(extra: Partial<LiveServerDeps> = {}): Promise<LiveServer> {
     ports: [0],
     party: () => new Map([['c1', 'Test Rogue'], ['c2', 'Test Bard']]),
     prep: () => prep,
+    pictures: () => pictures,
+    move: (...a) => void moves.push(a),
     read: () => live,
     mutate: (change) => {
       const next = change(live)
@@ -42,6 +48,8 @@ afterEach(async () => {
   clock = 1_000_000
   live = emptyLive()
   prep = emptyPrep()
+  pictures = []
+  moves = []
 })
 
 function call(method: string, path: string, opts: { body?: string; headers?: Record<string, string> } = {}): Promise<Reply> {
@@ -63,7 +71,7 @@ function call(method: string, path: string, opts: { body?: string; headers?: Rec
 }
 
 const post = (path: string, data: unknown, headers: Record<string, string> = {}) => call('POST', path, { body: JSON.stringify(data), headers })
-const join = (code: string, characterId = 'c1', protocol = 1) => post('/v1/join', { protocol, code, characterId })
+const join = (code: string, characterId = 'c1', protocol = 2) => post('/v1/join', { protocol, code, characterId })
 const auth = (session: unknown) => ({ Authorization: `Bearer ${session}` })
 const send = (session: unknown, msg: unknown) => post('/v1/send', msg, auth(session))
 async function joined(characterId = 'c1'): Promise<string> {
@@ -211,9 +219,9 @@ describe('live table server', () => {
     expect(server!.sessions()).toMatchObject([{ characterId: 'c1', streaming: true }])
   })
 
-  it('protocol 2 is refused with a message naming the update', async () => {
+  it('a protocol 1 join is refused with the update message', async () => {
     await start()
-    const r = await join(server!.code(), 'c1', 2)
+    const r = await join(server!.code(), 'c1', 1)
     expect(r.status).toBe(400)
     expect(r.body.error).toMatch(/Update/)
   })
@@ -374,5 +382,84 @@ describe('live table server', () => {
     expect(real.host).toBe('0.0.0.0')
     expect(real.ports[0]).toBe(47474)
     expect(real.ports).toHaveLength(10)
+  })
+
+  describe('shared map', () => {
+    const tok = (id: string, owner: string | null, col: number) => ({ id, label: id, color: '#112233', size: 1, col, row: 0, hidden: false, owner })
+    const mapPrep = (): DmPrep => {
+      let m = newMap('A', { id: 'a'.repeat(64) + '.png', width: 1000, height: 1000 }, 'a')
+      m = addToken(addToken(revealAll(m, true), tok('mine', 'c1', 0)), tok('theirs', 'c2', 3))
+      return shareMap({ ...emptyPrep(), maps: [m] }, 'a', true)
+    }
+    const baked = (): BakedPicture => ({ key: pictureKey(prep.maps![0]), id: 'b'.repeat(64) + '.jpg', width: 10, height: 10, data: '/9j/' })
+    const frames = (e: { raw(): string }, type: string) => (e.raw().match(new RegExp(`"type":"${type}"`, 'g')) ?? []).length
+
+    it('a shared map reaches the player with its picture first', async () => {
+      prep = mapPrep()
+      pictures = [baked()]
+      await start()
+      const e = await openEvents(await joined('c1'))
+      expect((await e.next()).type).toBe('view')
+      expect(await e.next()).toMatchObject({ type: 'picture', hash: 'b'.repeat(64), width: 10, height: 10, data: '/9j/' })
+      expect(await e.next()).toMatchObject({ type: 'map', map: { picture: { id: 'b'.repeat(64) + '.jpg' }, tokens: [{ id: 'mine', mine: true }, { id: 'theirs', mine: false }] } })
+      server!.changed()
+      expect(frames(e, 'picture')).toBe(1)
+      expect(frames(e, 'map')).toBe(1)
+      prep = { ...prep, maps: [moveToken(prep.maps![0], 'mine', 1, 0)] }
+      server!.changed()
+      expect((await e.next()).type).toBe('map')
+      expect(frames(e, 'picture')).toBe(1)
+    })
+
+    it('a stale picture is not sent', async () => {
+      prep = mapPrep()
+      pictures = [baked()]
+      await start()
+      const e = await openEvents(await joined('c1'))
+      await e.next(); await e.next(); await e.next()
+      prep = { ...prep, maps: [{ ...prep.maps![0], fog: { on: true, cells: '' } }] } // fog changed, picture still old
+      server!.changed()
+      expect(frames(e, 'picture')).toBe(1)
+      expect(frames(e, 'map')).toBe(1)
+      pictures = [{ ...baked(), id: 'c'.repeat(64) + '.jpg' }]
+      server!.changed()
+      expect(await e.next()).toMatchObject({ type: 'picture', hash: 'c'.repeat(64) })
+      expect((await e.next()).type).toBe('map')
+    })
+
+    it('unsharing sends map null', async () => {
+      prep = mapPrep()
+      pictures = [baked()]
+      await start()
+      const e = await openEvents(await joined('c1'))
+      await e.next(); await e.next(); await e.next()
+      prep = shareMap(prep, 'a', false)
+      server!.changed()
+      expect(await e.next()).toEqual({ type: 'map', map: null })
+    })
+
+    it('a move of the player\'s own token is handed to the DM', async () => {
+      prep = mapPrep()
+      await start()
+      const session = await joined('c1')
+      expect((await send(session, { type: 'move', tokenId: 'mine', col: 2, row: 1 })).status).toBe(200)
+      expect(moves).toEqual([['c1', 'mine', 2, 1]])
+      const other = await send(session, { type: 'move', tokenId: 'theirs', col: 4, row: 0 })
+      expect(other).toEqual({ status: 409, body: { error: 'That is not your token' } })
+      expect(moves).toHaveLength(1)
+      prep = setPlayersMove(prep, 'a', false)
+      expect((await send(session, { type: 'move', tokenId: 'mine', col: 2, row: 1 })).status).toBe(409)
+      expect(moves).toHaveLength(1)
+    })
+
+    it('the sixth move within one second gets 429', async () => {
+      prep = mapPrep()
+      await start()
+      const session = await joined('c1')
+      for (let i = 0; i < 5; i++) expect((await send(session, { type: 'move', tokenId: 'mine', col: i, row: 1 })).status).toBe(200)
+      expect((await send(session, { type: 'move', tokenId: 'mine', col: 6, row: 1 })).status).toBe(429)
+      clock += 1001
+      expect((await send(session, { type: 'move', tokenId: 'mine', col: 6, row: 1 })).status).toBe(200)
+    })
   })
 })

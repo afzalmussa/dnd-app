@@ -2,9 +2,12 @@
 // validators: each builds a new object from known keys only and returns null on any bad field.
 // They must never throw, whatever the input.
 import type { Coins } from '../schema/character'
+import type { PlayerMap } from '../rules/playerMap'
 
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 export const DEFAULT_PORT = 47474
+// The baked map picture players get; here so this file needs no value import from the rules (they import this one).
+export const PICTURE = { side: 3072, bytes: 5 * 1024 * 1024 } as const
 export const LIMITS = {
   joinBody: 1024,
   sendBody: 16384,
@@ -22,6 +25,10 @@ export const LIMITS = {
   npcs: 200,
   players: 10,
   ackIds: 50,
+  mapTokens: 200,
+  mapTemplates: 100,
+  mapPins: 200,
+  movesPerSecond: 5,
 } as const
 
 export interface ItemGift { name: string; quantity: number; weight: number; notes: string; itemId: string | null }
@@ -39,8 +46,17 @@ export interface PlayerView {
   quests: { id: string; title: string; status: QuestStatus; text: string }[]
   npcs: { id: string; name: string; text: string }[]
 }
-export type ServerMessage = { type: 'view'; view: PlayerView } | { type: 'gift'; gift: Gift } | { type: 'bye'; reason: string }
-export type ClientMessage = { type: 'ack'; giftIds: string[] } | { type: 'claim'; stashItemId: string } | { type: 'leave' }
+export type ServerMessage =
+  | { type: 'view'; view: PlayerView }
+  | { type: 'gift'; gift: Gift }
+  | { type: 'bye'; reason: string }
+  | { type: 'picture'; hash: string; width: number; height: number; data: string }
+  | { type: 'map'; map: PlayerMap | null }
+export type ClientMessage =
+  | { type: 'ack'; giftIds: string[] }
+  | { type: 'claim'; stashItemId: string }
+  | { type: 'leave' }
+  | { type: 'move'; tokenId: string; col: number; row: number }
 export interface JoinRequest { protocol: number; code: string; characterId: string }
 
 type Obj = Record<string, unknown>
@@ -158,6 +174,82 @@ function parseView(v: unknown): PlayerView | null {
   return { you, players, stash: { items, coins }, quests, npcs }
 }
 
+const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
+const MAX_PICTURE_B64 = Math.ceil(PICTURE.bytes / 3) * 4
+const MAX_FOG_B64 = 200000
+const MAP_LABEL = 40
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const colourOf = (v: unknown): string | null => (typeof v === 'string' && HEX_COLOUR.test(v) ? v : null)
+
+function parseMapToken(v: unknown): PlayerMap['tokens'][number] | null {
+  if (!isObj(v)) return null
+  const tid = id(get(v, 'id'))
+  const label = cleanText(get(v, 'label'), MAP_LABEL)
+  const color = colourOf(get(v, 'color'))
+  const size = get(v, 'size')
+  const col = get(v, 'col')
+  const row = get(v, 'row')
+  const mine = get(v, 'mine')
+  if (tid === null || label === null || color === null || typeof mine !== 'boolean') return null
+  if (!intIn(size, 1, 20) || !intIn(col, 0, 199) || !intIn(row, 0, 199)) return null
+  return { id: tid, label, color, size, col, row, mine }
+}
+
+const SHAPES: readonly unknown[] = ['sphere', 'cube', 'cone', 'line']
+
+function parseMapTemplate(v: unknown): PlayerMap['templates'][number] | null {
+  if (!isObj(v)) return null
+  const tid = id(get(v, 'id'))
+  const shape = get(v, 'shape')
+  const color = colourOf(get(v, 'color'))
+  const feet = get(v, 'feet')
+  const x = get(v, 'x')
+  const y = get(v, 'y')
+  const angle = get(v, 'angle')
+  if (tid === null || color === null || !SHAPES.includes(shape) || !num(feet) || !num(x) || !num(y) || !num(angle)) return null
+  return { id: tid, shape: shape as PlayerMap['templates'][number]['shape'], feet, x, y, angle, color }
+}
+
+function parseMapPin(v: unknown): PlayerMap['pins'][number] | null {
+  if (!isObj(v)) return null
+  const pid = id(get(v, 'id'))
+  const label = cleanText(get(v, 'label'), MAP_LABEL)
+  const x = get(v, 'x')
+  const y = get(v, 'y')
+  return pid === null || label === null || !num(x) || !num(y) ? null : { id: pid, label, x, y }
+}
+
+function parsePlayerMap(v: unknown): PlayerMap | null {
+  if (!isObj(v)) return null
+  const pic = get(v, 'picture')
+  const g = get(v, 'grid')
+  if (!isObj(pic) || !isObj(g)) return null
+  const picId = id(get(pic, 'id'))
+  const width = get(pic, 'width')
+  const height = get(pic, 'height')
+  const cols = get(v, 'cols')
+  const rows = get(v, 'rows')
+  const fog = get(v, 'fog')
+  const canMove = get(v, 'canMove')
+  const size = get(g, 'size')
+  const offsetX = get(g, 'offsetX')
+  const offsetY = get(g, 'offsetY')
+  const show = get(g, 'show')
+  const feet = get(g, 'feet')
+  const tokens = list(get(v, 'tokens'), LIMITS.mapTokens, parseMapToken)
+  const templates = list(get(v, 'templates'), LIMITS.mapTemplates, parseMapTemplate)
+  const pins = list(get(v, 'pins'), LIMITS.mapPins, parseMapPin)
+  if (picId === null || !tokens || !templates || !pins) return null
+  if (!intIn(width, 1, 100000) || !intIn(height, 1, 100000) || !intIn(cols, 1, 10000) || !intIn(rows, 1, 10000)) return null
+  if (!num(size) || !num(offsetX) || !num(offsetY) || !num(feet) || typeof show !== 'boolean' || typeof canMove !== 'boolean') return null
+  if (fog !== null && !(typeof fog === 'string' && fog.length <= MAX_FOG_B64 && BASE64.test(fog))) return null
+  return {
+    picture: { id: picId, width, height }, cols, rows, grid: { size, offsetX, offsetY, show, feet }, fog: fog as string | null,
+    canMove, tokens, templates, pins,
+  }
+}
+
 export function parseServerMessage(raw: unknown): ServerMessage | null {
   if (!isObj(raw)) return null
   switch (get(raw, 'type')) {
@@ -173,8 +265,23 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
       const reason = cleanText(get(raw, 'reason'), LIMITS.text)
       return reason === null ? null : { type: 'bye', reason }
     }
+    case 'picture': {
+      const hash = get(raw, 'hash')
+      const width = get(raw, 'width')
+      const height = get(raw, 'height')
+      const data = get(raw, 'data')
+      if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash) || !intIn(width, 1, PICTURE.side) || !intIn(height, 1, PICTURE.side)) return null
+      if (typeof data !== 'string' || data.length > MAX_PICTURE_B64 || !BASE64.test(data)) return null
+      return { type: 'picture', hash, width, height, data }
+    }
+    case 'map': {
+      const m = get(raw, 'map')
+      if (m === null) return { type: 'map', map: null }
+      const map = parsePlayerMap(m)
+      return map && { type: 'map', map }
+    }
     default:
-      return null // includes later types (screen, map...) an older app ignores
+      return null // unknown types are ignored
   }
 }
 
@@ -191,6 +298,12 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
     }
     case 'leave':
       return { type: 'leave' }
+    case 'move': {
+      const tokenId = id(get(raw, 'tokenId'))
+      const col = get(raw, 'col')
+      const row = get(raw, 'row')
+      return tokenId === null || !intIn(col, 0, 199) || !intIn(row, 0, 199) ? null : { type: 'move', tokenId, col, row }
+    }
     default:
       return null
   }

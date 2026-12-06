@@ -52,6 +52,8 @@ async function startServer(): Promise<LiveServer> {
     ports: [0],
     party: () => new Map([['c1', 'Test Rogue']]),
     prep: () => emptyPrep(),
+    pictures: () => [],
+    move: () => {},
     read: () => readLiveFile(file),
     mutate: (change) => mutateLive(file, change),
     onChange: () => {}

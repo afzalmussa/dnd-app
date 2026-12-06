@@ -85,6 +85,8 @@ export async function liveStart(): Promise<LiveStatus> {
           ports,
           party: partyIndex,
           prep: () => readPrepFile(prepFile(prepFolder(), pinned)),
+          pictures: () => [], // wired up with the DM's map picture in the next commit
+          move: () => {},
           read: () => readLiveFile(liveFile()),
           mutate: (change) => mutateLive(liveFile(), change),
           onChange: pushStatus
