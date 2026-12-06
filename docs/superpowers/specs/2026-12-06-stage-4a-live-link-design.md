@@ -115,7 +115,7 @@ Each rule below has a unit test (Tasks 1, 4, 5) and the main ones an e2e test (T
   message carries a character id. At most 10 sessions.
 - **Sizes and validation, both directions.** Server: headers up to 8 KB, join body up to 1 KB, send
   body up to 16 KB (413 above), `requestTimeout` 10 s, `headersTimeout` 5 s, at most 40 connections,
-  `Content-Type: application/json` required on POST. Client: one event up to 1 MB, a response body
+  `Content-Type: application/json` required on POST. Client: one event up to 8 MiB, a response body
   up to 16 KB; more closes the connection. Every message is parsed by a hand-written validator
   (`app/src/shared/live/protocol.ts`) that builds a new object from known fields only, checks types,
   integer ranges and string lengths, strips control characters other than newline and tab, and

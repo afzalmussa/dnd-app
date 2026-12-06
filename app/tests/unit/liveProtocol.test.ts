@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   cleanText,
   isPrivateAddress,
+  LIMITS,
   normalizeCode,
   parseClientMessage,
   parseGiftContent,
@@ -78,6 +79,25 @@ describe('parseServerMessage', () => {
     expect(parseServerMessage({ type: 'gift', gift: { id: 'g1', kind: 'xp', xp: 100 } })).toBeNull()
     expect(parseServerMessage({ type: 'screen' })).toBeNull()
   })
+  it('accepts the largest view the limits allow, and it fits in one event', () => {
+    const s = (n: number) => String.fromCharCode(0x20ac).repeat(n) // 3 bytes in UTF-8
+    const max = LIMITS.coins
+    const big: PlayerView = {
+      you: s(LIMITS.name),
+      players: Array.from({ length: LIMITS.players }, () => s(LIMITS.name)),
+      stash: {
+        items: Array.from({ length: LIMITS.stash }, () => ({
+          id: s(LIMITS.id), name: s(LIMITS.name), quantity: LIMITS.quantity, weight: 999.123456789, notes: s(LIMITS.text), itemId: s(LIMITS.id),
+        })),
+        coins: { cp: max, sp: max, ep: max, gp: max, pp: max },
+      },
+      quests: Array.from({ length: LIMITS.quests }, () => ({ id: s(LIMITS.id), title: s(LIMITS.name), status: 'active' as const, text: s(LIMITS.text) })),
+      npcs: Array.from({ length: LIMITS.npcs }, () => ({ id: s(LIMITS.id), name: s(LIMITS.name), text: s(LIMITS.text) })),
+    }
+    const msg = { type: 'view', view: big }
+    expect(parseServerMessage(msg)).toEqual(msg)
+    expect(new TextEncoder().encode(JSON.stringify(msg)).length).toBeLessThan(LIMITS.event)
+  })
   it('drops extra fields everywhere', () => {
     const parsed = parseServerMessage(withView((v) => { Object.assign(v.quests[0], { dmNotes: 'SECRET' }) }))
     expect(JSON.stringify(parsed)).not.toContain('SECRET')
@@ -117,6 +137,11 @@ describe('isPrivateAddress', () => {
   it('accepts loopback, private and link-local', () => {
     for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.20', '169.254.1.1', '::1', 'fe80::1', 'fd00::1', '::ffff:192.168.1.5', 'FE80::1%12'])
       expect(isPrivateAddress(ip), ip).toBe(true)
+  })
+  it('strips a zone only from IPv6', () => {
+    expect(isPrivateAddress('fe80::1%eth0')).toBe(true)
+    expect(isPrivateAddress('192.168.1.5%eth0')).toBe(false)
+    expect(isPrivateAddress('10.0.0.1%x')).toBe(false)
   })
   it('refuses everything else', () => {
     for (const ip of ['172.32.0.1', '8.8.8.8', '100.64.0.1', '::ffff:8.8.8.8', '2001:db8::1', '', 'localhost', '192.168.1', '192.168.1.256', '010.1.2.3', '::', 'fec0::1'])

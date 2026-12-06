@@ -46,7 +46,7 @@
 - Create: `app/src/shared/live/protocol.ts`, `app/tests/unit/liveProtocol.test.ts`
 
 **Interfaces (produces):**
-- `PROTOCOL = 1`, `DEFAULT_PORT = 47474`, `LIMITS = { joinBody: 1024, sendBody: 16384, event: 1048576, reply: 16384, name: 100, text: 2000, condition: 40, id: 100, quantity: 999, weight: 1000, coins: 1000000, stash: 200, quests: 100, npcs: 200, players: 10, ackIds: 50 }`
+- `PROTOCOL = 1`, `DEFAULT_PORT = 47474`, `LIMITS = { joinBody: 1024, sendBody: 16384, event: 8388608, reply: 16384, name: 100, text: 2000, condition: 40, id: 100, quantity: 999, weight: 1000, coins: 1000000, stash: 200, quests: 100, npcs: 200, players: 10, ackIds: 50 }`
 - `interface ItemGift { name: string; quantity: number; weight: number; notes: string; itemId: string | null }`
 - `type GiftContent = { kind: 'item'; item: ItemGift } | { kind: 'coins'; coins: Coins } | { kind: 'condition'; condition: string }`; `type Gift = GiftContent & { id: string }`
 - `interface StashItem extends ItemGift { id: string }`

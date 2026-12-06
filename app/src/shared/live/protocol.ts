@@ -8,7 +8,7 @@ export const DEFAULT_PORT = 47474
 export const LIMITS = {
   joinBody: 1024,
   sendBody: 16384,
-  event: 1048576,
+  event: 8388608, // fits the largest view the other limits allow (3-byte chars)
   reply: 16384,
   name: 100,
   text: 2000,
@@ -225,7 +225,7 @@ function privateV4(s: string): boolean {
 
 /** Loopback, private or link-local (IPv4, IPv6, or IPv4-mapped IPv6). */
 export function isPrivateAddress(ip: string): boolean {
-  const s = ip.toLowerCase().replace(/%.*$/, '') // drop an IPv6 zone id
+  const s = ip.includes(':') ? ip.toLowerCase().replace(/%.*$/, '') : ip // drop an IPv6 zone id
   if (s.startsWith('::ffff:')) return privateV4(s.slice(7))
   if (!s.includes(':')) return privateV4(s)
   if (!/^[0-9a-f:]+$/.test(s)) return false
