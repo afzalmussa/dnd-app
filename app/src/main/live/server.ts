@@ -163,7 +163,8 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
         write(s, `data: ${view}\n\n`)
       }
       const pm = playerMap(prep, pictures, s.characterId)
-      if (pm.kind !== 'wait') {
+      {
+        // Ruling: while the picture is not ready ('wait') players get no map, never the old one frozen.
         if (pm.kind === 'ready' && pm.picture.id !== s.stream.lastPicture) {
           let frame = frames.get(pm.picture.id)
           if (frame === undefined) {
@@ -246,7 +247,7 @@ export async function createLiveServer(deps: LiveServerDeps): Promise<LiveServer
     const s = authorize(req, address)
     s.stream?.res.destroy() // the old reader may have stopped reading, so ending it politely could wait forever
     res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'text/event-stream' })
-    const stream = { res, sent: new Set<string>(), lastView: '', lastPicture: '', lastMap: '{"type":"map","map":null}' }
+    const stream = { res, sent: new Set<string>(), lastView: '', lastPicture: '', lastMap: '' } // '' so a new stream always gets a map frame, even no map
     s.stream = stream
     res.on('close', () => {
       if (s.stream !== stream) return

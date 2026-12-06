@@ -116,11 +116,11 @@ export async function liveStart(): Promise<LiveStatus> {
 
 export async function liveStop(): Promise<void> {
   await starting?.catch(() => null)
+  pictures = []
   const s = server
   if (!s) return
   server = null
   campaign = null
-  pictures = []
   await s.stop()
   pushStatus()
 }

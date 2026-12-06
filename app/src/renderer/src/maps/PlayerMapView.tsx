@@ -68,6 +68,7 @@ export function PlayerMapView({ map, picture }: { map: PlayerMap; picture: { id:
     const row = d.fromRow + c.row - d.startRow
     if (col === d.fromCol && row === d.fromRow) return
     setPending({ id: d.id, col, row })
+    setTimeout(() => setPending((p) => (p?.id === d.id && p.col === col && p.row === row ? null : p)), 5000) // a lost answer must not leave the ghost
     window.api.liveMove(d.id, col, row).then(
       (r) => { if (!r.ok) { setRefusal(r.error); setPending(null) } },
       (err: Error) => { setRefusal(err.message); setPending(null) }

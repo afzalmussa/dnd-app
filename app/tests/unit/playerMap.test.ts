@@ -5,6 +5,7 @@ import {
   checkPlayerMove, fogRects, pictureKey, pictureSize, playerMap, setPlayersMove, shareMap, sharedMap, type BakedPicture,
 } from '../../src/shared/rules/playerMap'
 
+import { parseServerMessage } from '../../src/shared/live/protocol'
 const img = { id: 'a'.repeat(64) + '.png', width: 100, height: 100 }
 const prep = (): DmPrep => ({ encounters: [], tables: [], scenes: [], maps: [newMap('A', img, 'a'), newMap('B', img, 'b'), newMap('C', img, 'c')] })
 
@@ -147,6 +148,16 @@ describe('playerMap', () => {
     expect(r.map.picture).toEqual({ id: 'd'.repeat(64) + '.jpg', width: map.image.width, height: map.image.height })
     expect(r.map.canMove).toBe(true)
     expect(r.map.templates[0].color).toBe('#8a8a8a')
+  })
+
+  it('cuts oversized lists so the message still parses', () => {
+    const { prep, map } = shared()
+    const many = { ...map, tokens: Array.from({ length: 300 }, (_, i) => tok({ id: `t${i}`, label: 'x'.repeat(40) })), pins: Array.from({ length: 300 }, (_, i) => ({ id: `p${i}`, x: 0.1, y: 0.1, label: 'y'.repeat(60), page: null, revealed: true })) }
+    const r = playerMap({ ...prep, maps: [many] }, [baked(pictureKey(many))], ME)
+    if (r.kind !== 'ready') throw new Error('not ready')
+    expect(r.map.tokens).toHaveLength(200)
+    expect(r.map.pins).toHaveLength(200)
+    expect(parseServerMessage({ type: 'map', map: r.map })).not.toBeNull()
   })
 
   it('waits for the picture of the current fog', () => {

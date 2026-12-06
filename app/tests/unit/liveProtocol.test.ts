@@ -188,10 +188,16 @@ describe('protocol 2 messages', () => {
     expect(parseServerMessage({ ...picture(), extra: 1 })).toEqual(picture())
     expect(parseClientMessage({ type: 'move', tokenId: 't1', col: 3, row: 4, x: 1 })).toEqual({ type: 'move', tokenId: 't1', col: 3, row: 4 })
   })
+  it('a pin label as long as the DM allows parses', () => {
+    const m = map()
+    m.pins[0].label = 'x'.repeat(60)
+    expect(parseServerMessage({ type: 'map', map: m })).toEqual({ type: 'map', map: m })
+  })
   it('bad maps, pictures and moves are null', () => {
     const bad = (f: (m: ReturnType<typeof map>) => void) => { const m = map(); f(m); return parseServerMessage({ type: 'map', map: m }) }
     expect(bad((m) => (m.tokens[0].color = 'url(x)'))).toBeNull()
     expect(bad((m) => (m.tokens[0].label = 'x'.repeat(41)))).toBeNull()
+    expect(bad((m) => (m.pins[0].label = 'x'.repeat(61)))).toBeNull()
     expect(bad((m) => (m.tokens[0].col = 1.5))).toBeNull()
     expect(bad((m) => (m.tokens = Array.from({ length: 201 }, () => m.tokens[0])))).toBeNull()
     expect(bad((m) => (m.fog = 'not base64!'))).toBeNull()

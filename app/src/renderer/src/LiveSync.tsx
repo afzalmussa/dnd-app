@@ -51,7 +51,7 @@ export function LiveSync({ character, update }: { character: CharacterFile; upda
   apply.current = update
 
   useEffect(() => window.api.onLiveEvent((e) => {
-    if (e.type === 'status') set(e.state === 'closed' ? { status: e, map: null, picture: null } : { status: e })
+    if (e.type === 'status') set(e.state === 'closed' || e.state === 'reconnecting' ? { status: e, map: null, picture: null } : { status: e })
     else if (e.type === 'map') set({ map: e.map })
     else if (e.type === 'picture') set({ picture: { id: `${e.hash}.jpg`, src: `data:image/jpeg;base64,${e.data}` } })
     else if (e.type === 'view') {

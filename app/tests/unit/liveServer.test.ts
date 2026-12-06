@@ -232,6 +232,7 @@ describe('live table server', () => {
     const events = await openEvents(await joined('c1'))
     const view = await events.next()
     expect(view).toMatchObject({ type: 'view', view: { you: 'Test Rogue', players: ['Test Rogue'] } })
+    expect(await events.next()).toEqual({ type: 'map', map: null })
     expect(await events.next()).toEqual({ type: 'gift', gift: { id: 'g1', kind: 'condition', condition: 'Prone' } })
     expect(server!.sessions()[0].streaming).toBe(true)
     server!.changed() // nothing changed: no frame at all
@@ -257,6 +258,7 @@ describe('live table server', () => {
     const bard = await joined('c2')
     const events = await openEvents(rogue)
     await events.next()
+    await events.next() // the no-map frame
     expect((await send(rogue, { type: 'claim', stashItemId: 's1' })).status).toBe(200)
     expect((await send(bard, { type: 'claim', stashItemId: 's1' })).status).toBe(409)
     expect(live.stash.items).toEqual([])
@@ -281,6 +283,7 @@ describe('live table server', () => {
     await start()
     const events = await openEvents(await joined('c1'))
     expect((await events.next()).view.quests).toEqual([{ id: 'q1', title: 'Find the bell', status: 'active', text: 'Known to all' }])
+    await events.next() // the no-map frame
     prep = { ...prep, quests: prep.quests!.map((q) => ({ ...q, revealed: false })) }
     server!.changed()
     expect((await events.next()).view.quests).toEqual([])
@@ -291,6 +294,7 @@ describe('live table server', () => {
     await start()
     const events = await openEvents(await joined('c1'))
     await events.next()
+    await events.next() // the no-map frame
     const port = server!.port
     await server!.stop()
     server = null
@@ -420,11 +424,19 @@ describe('live table server', () => {
       prep = { ...prep, maps: [{ ...prep.maps![0], fog: { on: true, cells: '' } }] } // fog changed, picture still old
       server!.changed()
       expect(frames(e, 'picture')).toBe(1)
-      expect(frames(e, 'map')).toBe(1)
+      expect(await e.next()).toEqual({ type: 'map', map: null }) // waiting: the old map is taken away, not left frozen
       pictures = [{ ...baked(), id: 'c'.repeat(64) + '.jpg' }]
       server!.changed()
       expect(await e.next()).toMatchObject({ type: 'picture', hash: 'c'.repeat(64) })
       expect((await e.next()).type).toBe('map')
+    })
+
+    it('a new stream with nothing shared gets an explicit no-map frame', async () => {
+      prep = emptyPrep()
+      await start()
+      const e = await openEvents(await joined('c1'))
+      expect((await e.next()).type).toBe('view')
+      expect(await e.next()).toEqual({ type: 'map', map: null })
     })
 
     it('unsharing sends map null', async () => {

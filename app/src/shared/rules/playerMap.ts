@@ -3,7 +3,7 @@
 
 import type { DmPrep } from './dmPrep'
 import { gridDims, isRevealed, moveToken, tokenVisible, type GameMap } from './maps'
-import { PICTURE } from '../live/protocol'
+import { LIMITS, PICTURE } from '../live/protocol'
 import { publicFog, publicMap, type PublicMap } from './screenView'
 
 const withMaps = (prep: DmPrep, f: (m: GameMap) => GameMap): DmPrep => ({ ...prep, maps: (prep.maps ?? []).map(f) })
@@ -105,11 +105,11 @@ export function playerMap(prep: DmPrep, pictures: BakedPicture[], characterId: s
     grid: { size: pub.grid.size, offsetX: pub.grid.offsetX, offsetY: pub.grid.offsetY, show: pub.grid.show, feet: pub.grid.feet },
     fog: pub.fog,
     canMove: src.players?.move === true,
-    tokens: pub.tokens.map((t) => ({
+    tokens: pub.tokens.slice(0, LIMITS.mapTokens).map((t) => ({
       id: t.id, label: t.label, color: colour(t.color), size: t.size, col: t.col, row: t.row, mine: owner(t.id) === characterId,
     })),
-    templates: pub.templates.map((t) => ({ id: t.id, shape: t.shape, feet: t.feet, x: t.x, y: t.y, angle: t.angle, color: colour(t.color) })),
-    pins: pub.pins.map((p) => ({ id: p.id, label: p.label, x: p.x, y: p.y })),
+    templates: pub.templates.slice(0, LIMITS.mapTemplates).map((t) => ({ id: t.id, shape: t.shape, feet: t.feet, x: t.x, y: t.y, angle: t.angle, color: colour(t.color) })),
+    pins: pub.pins.slice(0, LIMITS.mapPins).map((p) => ({ id: p.id, label: p.label, x: p.x, y: p.y })),
   }
   return { kind: 'ready', map, picture }
 }

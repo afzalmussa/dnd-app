@@ -2,6 +2,7 @@
 // validators: each builds a new object from known keys only and returns null on any bad field.
 // They must never throw, whatever the input.
 import type { Coins } from '../schema/character'
+import { MAP_LIMITS } from '../rules/maps'
 import type { PlayerMap } from '../rules/playerMap'
 
 export const PROTOCOL = 2
@@ -178,14 +179,13 @@ const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 const MAX_PICTURE_B64 = Math.ceil(PICTURE.bytes / 3) * 4
 const MAX_FOG_B64 = 200000
-const MAP_LABEL = 40
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const colourOf = (v: unknown): string | null => (typeof v === 'string' && HEX_COLOUR.test(v) ? v : null)
 
 function parseMapToken(v: unknown): PlayerMap['tokens'][number] | null {
   if (!isObj(v)) return null
   const tid = id(get(v, 'id'))
-  const label = cleanText(get(v, 'label'), MAP_LABEL)
+  const label = cleanText(get(v, 'label'), MAP_LIMITS.label)
   const color = colourOf(get(v, 'color'))
   const size = get(v, 'size')
   const col = get(v, 'col')
@@ -214,7 +214,7 @@ function parseMapTemplate(v: unknown): PlayerMap['templates'][number] | null {
 function parseMapPin(v: unknown): PlayerMap['pins'][number] | null {
   if (!isObj(v)) return null
   const pid = id(get(v, 'id'))
-  const label = cleanText(get(v, 'label'), MAP_LABEL)
+  const label = cleanText(get(v, 'label'), MAP_LIMITS.pinLabel)
   const x = get(v, 'x')
   const y = get(v, 'y')
   return pid === null || label === null || !num(x) || !num(y) ? null : { id: pid, label, x, y }
