@@ -5,7 +5,7 @@
 import { cleanText } from '../live/protocol'
 import type { DmPrep } from './dmPrep'
 import { turnOrder, type EncounterState } from './encounter'
-import { gridDims, isRevealed, tokenVisible, type GameMap, type MapImageRef, type Template } from './maps'
+import { gridDims, IMAGE_ID, isRevealed, tokenVisible, type GameMap, type MapImageRef, type Template } from './maps'
 
 export interface InitiativeInput { round: number; rows: { name: string; enemy: boolean; current: boolean }[] }
 
@@ -64,7 +64,8 @@ export function parseInitiative(raw: unknown): InitiativeInput | null {
   return { round: round as number, rows }
 }
 
-const imageRef = (i: MapImageRef): MapImageRef => ({ id: i.id, width: i.width, height: i.height })
+// null for a name the map-image: protocol would refuse anyway
+const imageRef = (i: MapImageRef): MapImageRef | null => (IMAGE_ID.test(i.id) ? { id: i.id, width: i.width, height: i.height } : null)
 
 // The revealed-cell bit set, cut to the grid's own bytes; it carries no pixels, only which cells are open.
 function publicFog(map: GameMap, cols: number, rows: number): string | null {
@@ -75,17 +76,23 @@ function publicFog(map: GameMap, cols: number, rows: number): string | null {
   } catch {
     // bad base64 reads as nothing revealed
   }
-  const bytes = raw.slice(0, Math.ceil((cols * rows) / 8))
-  return /[^\0]/.test(bytes) ? btoa(bytes) : ''
+  const bits = cols * rows
+  const bytes = Array.from(raw.slice(0, Math.ceil(bits / 8)), (ch) => ch.charCodeAt(0))
+  // pad bits past the last cell are zeroed, so nothing but cell state is sent
+  if (bits % 8 && bytes.length === Math.ceil(bits / 8)) bytes[bytes.length - 1] &= (1 << (bits % 8)) - 1
+  return bytes.some((b) => b !== 0) ? btoa(String.fromCharCode(...bytes)) : ''
 }
 
-export function publicMap(map: GameMap): PublicMap {
+// null when the map's image name is not a stored hash name.
+export function publicMap(map: GameMap): PublicMap | null {
+  const image = imageRef(map.image)
+  if (!image) return null
   const { cols, rows } = gridDims(map)
   const { size, offsetX, offsetY } = map.grid
   const pinCell = (x: number, y: number) =>
     isRevealed(map, Math.floor((x * map.image.width - offsetX) / size), Math.floor((y * map.image.height - offsetY) / size))
   return {
-    image: imageRef(map.image),
+    image,
     cols,
     rows,
     grid: { size, offsetX, offsetY, show: map.grid.show },
@@ -94,7 +101,7 @@ export function publicMap(map: GameMap): PublicMap {
       .filter((t) => tokenVisible(map, t))
       .map((t) => ({ id: t.id, label: t.label, color: t.color, size: t.size, col: t.col, row: t.row })),
     templates: map.templates
-      .filter((t) => t.shown)
+      .filter((t) => t.shown && isRevealed(map, Math.floor(t.x), Math.floor(t.y))) // origin cell must be revealed
       .map((t) => ({ id: t.id, shape: t.shape, feet: t.feet, x: t.x, y: t.y, angle: t.angle, color: t.color })),
     pins: map.pins
       .filter((p) => p.revealed && pinCell(p.x, p.y))
@@ -106,7 +113,8 @@ function content(prep: DmPrep): ScreenContent {
   const show = prep.screen?.show
   if (show?.kind === 'map') {
     const map = prep.maps?.find((m) => m.id === show.id)
-    if (map) return { kind: 'map', map: publicMap(map) }
+    const pub = map && publicMap(map)
+    if (pub) return { kind: 'map', map: pub }
   }
   if (show?.kind === 'handout') {
     const h = prep.handouts?.find((x) => x.id === show.id)

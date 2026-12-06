@@ -16,14 +16,18 @@ const fighter = (o: Partial<Combatant>): Combatant => ({
 function sentinelPrep(): DmPrep {
   // cells (0..4, 0..4) revealed; everything else fogged
   let shown: GameMap = setRevealed(newMap('SECRET-SENTINEL-1', image, 'SECRET-SENTINEL-id'), { col: 0, row: 0 }, { col: 4, row: 4 }, true)
+  // pad bits past the 1500th cell set in the stored bit set; they must not reach the screen
+  const raw = atob(shown.fog.cells)
+  const padded = raw.slice(0, 187) + String.fromCharCode(raw.charCodeAt(187) | 0xf0)
   shown = {
     ...shown,
+    fog: { on: true, cells: btoa(padded) },
     tokens: [
       tok({ id: 'a', label: 'Visible Hero', col: 1, row: 1, owner: 'SECRET-SENTINEL-9' }),
       tok({ id: 'b', label: 'SECRET-SENTINEL-2', col: 2, row: 2, hidden: true }),
       tok({ id: 'c', label: 'SECRET-SENTINEL-3', col: 20, row: 20 }),
     ],
-    templates: [tpl({ id: 'shown' }), tpl({ id: 'off', color: 'SECRET-SENTINEL-7', shown: false })],
+    templates: [tpl({ id: 'shown' }), tpl({ id: 'off', color: 'SECRET-SENTINEL-7', shown: false }), tpl({ id: 'fogged', color: 'SECRET-SENTINEL-11', x: 20.5, y: 20 })],
     pins: [
       pin({ id: 'p1', label: 'Old Well', x: 0.03, y: 0.05 }), // cell (1, 1)
       pin({ id: 'p2', label: 'SECRET-SENTINEL-4', x: 0.5, y: 0.5 }), // cell (25, 15), fogged
@@ -63,6 +67,9 @@ describe('screenView', () => {
     expect(view.show.map.pins.map((p) => p.id)).toEqual(['p1', 'p4'])
     expect(Object.keys(view.show.map.tokens[0]).sort()).toEqual(['col', 'color', 'id', 'label', 'row', 'size'])
     expect(Object.keys(view.show.map.pins[0]).sort()).toEqual(['id', 'label', 'x', 'y'])
+    const fog = atob(view.show.map.fog!)
+    expect(fog.length).toBe(188)
+    expect(fog.charCodeAt(187)).toBe(0) // pad bits zeroed (no cell in the last byte is revealed)
   })
 
   it('sends only the revealed fog bits, and no fog when fog is off', () => {
@@ -70,11 +77,13 @@ describe('screenView', () => {
     const junk = btoa(atob(m.fog.cells) + 'SECRET') // bytes past the grid
     const pub = publicMap({ ...m, fog: { on: true, cells: junk } })
     expect(JSON.stringify(pub)).not.toContain(junk)
-    expect(atob(pub.fog!).length).toBe(Math.ceil((50 * 30) / 8))
-    expect(atob(pub.fog!).charCodeAt(0)).toBe(1)
-    expect(publicMap({ ...m, fog: { on: false, cells: m.fog.cells } }).fog).toBeNull()
-    expect(publicMap(newMap('M', image, 'm')).fog).toBe('')
-    expect(publicMap(revealAll(newMap('M', image, 'm'), false)).fog).toBe('')
+    expect(atob(pub!.fog!).length).toBe(Math.ceil((50 * 30) / 8))
+    expect(atob(pub!.fog!).charCodeAt(0)).toBe(1)
+    expect(publicMap({ ...m, fog: { on: false, cells: m.fog.cells } })!.fog).toBeNull()
+    expect(publicMap(newMap('M', image, 'm'))!.fog).toBe('')
+    expect(publicMap(revealAll(newMap('M', image, 'm'), false))!.fog).toBe('')
+    // all revealed: the last byte holds 4 cells, so only its low 4 bits are set
+    expect(atob(publicMap(revealAll(newMap('M', image, 'm'), true))!.fog!).charCodeAt(187)).toBe(0x0f)
   })
 
   it("enemies are 'Enemy' unless enemyNames", () => {
@@ -97,6 +106,19 @@ describe('screenView', () => {
     const base: DmPrep = { encounters: [], tables: [], scenes: [], handouts: [] }
     expect(screenView({ ...base, screen: screen({ show: { kind: 'handout', id: 'gone' } }) }, null).show).toEqual({ kind: 'blank' })
     expect(screenView({ ...base, screen: screen({ show: { kind: 'map', id: 'gone' } }) }, null).show).toEqual({ kind: 'blank' })
+  })
+
+  it('an image name that is not a stored hash name is never sent', () => {
+    const bad = { id: '../SECRET-SENTINEL.png', width: 10, height: 10 }
+    const prep: DmPrep = {
+      encounters: [], tables: [], scenes: [],
+      maps: [newMap('M', bad, 'm')],
+      handouts: [{ id: 'h', title: 'T', text: '', image: bad }],
+      screen: screen({ show: { kind: 'map', id: 'm' } }),
+    }
+    expect(screenView(prep, null).show).toEqual({ kind: 'blank' })
+    expect(screenView({ ...prep, screen: screen({ show: { kind: 'handout', id: 'h' } }) }, null).show)
+      .toEqual({ kind: 'handout', title: 'T', text: '', image: null })
   })
 
   it('a shown handout carries its title, text and image ref', () => {
