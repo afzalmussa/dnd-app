@@ -176,6 +176,14 @@ Secrets are only as private as the Drive folder: share each player's folder with
 
 ## Live table
 
+**Opening it (DM):** **Encounters**, then the **Live table** sub-tab, then **Open the table**. It shows the join code and the addresses to read out. The table never opens by itself and is closed again after **Close the table** or quitting. **New code** replaces the code. The party list is the sheets in the DM folder, with who is connected and from which address; **Disconnect** drops a player.
+
+**Sending (DM):** under **Send to a sheet**, pick a party member and an item (pick from the item list or type a name, with quantity, weight and notes), coins or a condition, then **Send**. It works with the table closed too. **Gifts** shows each one as waiting or delivered. **Forget** (only while it waits and the player is not connected) throws the gift away for good: an item the player took from the stash, or a share of split coins, does not go back to the stash. A delivered gift cannot be recalled.
+
+**Party stash (DM):** **Add to stash** takes an item or coins, **Remove** deletes an item. **Split coins** divides each kind of coin among the ticked party members (the connected ones unless you change the ticks), rounded down, never converting; the rest stays in the stash. The stash and the gift list are one file per campaign, `live/<campaign>.json` in the app's data folder.
+
+**Story (DM):** the **Story** sub-tab keeps quests (title, status) and NPCs (name), each with **What the players know** and **DM notes (never sent)**. New ones are hidden; players see the ones ticked **Revealed**, never the DM notes, and only the first 2000 characters of what they know. Text saves as you type.
+
 DMs Toolbox can host a live table on the local network; Heroes Toolbox joins it. It listens on port 47474 (the next free one up to 47483 if taken) on this PC's IPv4 addresses, and only answers computers on a private network (home or LAN addresses); anything else is cut off. The first time, Windows asks whether to let DMs Toolbox through the firewall: choose **Private networks** only. The app never changes firewall settings.
 
 **Join code:** 8 letters and digits, shown as `ABCD-EFGH` (dashes and case do not matter when typed), new each time the table opens. One computer that types 5 wrong codes within 10 minutes must wait 5 minutes. After 30 wrong codes in all, nobody can join until the DM makes a new code. A player joins as a character whose sheet is in the DM folder, and the name shown is the one on that sheet; each character can be at the table once (a player whose app closed without leaving can join again from the same PC), and at most 10 at a time. Web browsers cannot reach the table. Players only receive the party stash, the quests and NPCs marked revealed, the names of who is connected, and what the DM sends them.

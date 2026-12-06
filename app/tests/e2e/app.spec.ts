@@ -14,6 +14,9 @@ function silence(seconds: number): Buffer {
   return Buffer.concat([h, data.fill(128)])
 }
 
+// Every launch: a table opened in a test listens on 127.0.0.1 only.
+const ENV = { ...process.env, DND_LIVE_TEST_LOOPBACK: '1' } as Record<string, string>
+
 // Each test gets its own empty app-data folder, with settings written for it, so nothing real is touched.
 // open: a character to open; none opens a blank sheet; null leaves the character list open.
 async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open?: string | null, entry = '.'): Promise<{ app: ElectronApplication; page: Page; root: string }> {
@@ -33,7 +36,7 @@ async function launch(role: 'player' | 'dm', seed?: (root: string) => void, open
   seed?.(root)
   const userData = folder('userdata')
   writeFileSync(join(userData, 'settings.json'), JSON.stringify(settings))
-  const app = await electron.launch({ args: [entry, `--user-data-dir=${userData}`], cwd: process.cwd() })
+  const app = await electron.launch({ args: [entry, `--user-data-dir=${userData}`], cwd: process.cwd(), env: ENV })
   const page = await app.firstWindow()
   await page.waitForSelector('.toolbar')
   if (role === 'player') {
@@ -427,7 +430,7 @@ test('the DM opens straight into the wiki, and then into the screen they left', 
   await expect(page.locator('.encounters')).toBeVisible()
   await app.close()
   // second launch with the same profile
-  const again = await electron.launch({ args: ['.', `--user-data-dir=${join(root, 'userdata')}`], cwd: process.cwd() })
+  const again = await electron.launch({ args: ['.', `--user-data-dir=${join(root, 'userdata')}`], cwd: process.cwd(), env: ENV })
   const page2 = await again.firstWindow()
   await expect(page2.locator('.encounters')).toBeVisible()
   await again.close()
@@ -578,7 +581,7 @@ test('a cleric gets missing features and spells, prepares from the class list an
 
 test('a fresh DM install starts without asking for a character', async () => {
   const userData = mkdtempSync(join(tmpdir(), 'dnd-e2e-fresh-'))
-  const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], cwd: process.cwd() })
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`], cwd: process.cwd(), env: ENV })
   const page = await app.firstWindow()
   await expect(page.getByRole('button', { name: 'Encounters' })).toBeVisible()
   await expect(page.locator('.picker-backdrop')).toHaveCount(0)
@@ -1106,7 +1109,7 @@ function seedWiki(r: string): void {
 const wikiTabs = (page: Page) => page.locator('.wiki-tabs .wiki-tab')
 const treePage = (page: Page, name: string) => page.locator('.wiki-tree').getByRole('button', { name, exact: true })
 const relaunch = async (root: string) => {
-  const app = await electron.launch({ args: ['.', `--user-data-dir=${join(root, 'userdata')}`], cwd: process.cwd() })
+  const app = await electron.launch({ args: ['.', `--user-data-dir=${join(root, 'userdata')}`], cwd: process.cwd(), env: ENV })
   const page = await app.firstWindow()
   await page.waitForSelector('.toolbar')
   return { app, page }
@@ -1421,4 +1424,66 @@ test('a page deleted just after typing is not written again by the autosave', as
   await page.waitForTimeout(500)
   expect(existsSync(file)).toBe(false)
   await app.close()
+})
+
+test('the DM opens the table, stocks the stash, queues a gift and writes a hidden quest', async () => {
+  const rogue = { schemaVersion: 1, id: 'e2erogue', name: 'Test Rogue', manualValues: { classes: [{ name: 'Rogue', subclass: '', level: 3, hitDie: 8 }], maxHp: 21 } }
+  const { app, page, root } = await launch('dm', (r) => writeFileSync(join(r, 'characters', 'test-rogue-e2erog.json'), JSON.stringify(rogue)))
+  page.on('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await page.getByRole('button', { name: 'Live table', exact: true }).click()
+  await page.getByRole('button', { name: 'Open the table' }).click()
+  await expect(page.locator('.live-code')).toHaveText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+  await expect(page.locator('.live-address')).toHaveText(/^127\.0\.0\.1:\d+$/)
+
+  const stash = page.locator('.live-stash')
+  await stash.getByLabel('Item name').fill('Test lantern')
+  await stash.getByLabel('Quantity').fill('2')
+  await stash.getByRole('button', { name: 'Add to stash' }).click()
+  await expect(stash.locator('li')).toContainText('Test lantern ×2')
+  await stash.getByLabel('What to add').selectOption('coins')
+  await stash.getByLabel('GP').fill('7')
+  await stash.getByRole('button', { name: 'Add to stash' }).click()
+  await expect(stash.locator('.live-coins')).toHaveText('7 gp')
+
+  const send = page.locator('.live-send')
+  await send.getByLabel('To', { exact: true }).selectOption({ label: 'Test Rogue' })
+  await send.getByLabel('What to send').selectOption('coins')
+  await send.getByLabel('GP').fill('10')
+  await send.getByRole('button', { name: 'Send' }).click()
+  const gift = page.locator('.live-gifts li')
+  await expect(gift).toContainText('Test Rogue')
+  await expect(gift).toContainText('10 gp')
+  await expect(gift).toContainText('waiting')
+  await page.screenshot({ path: 'test-results/live.png', fullPage: true })
+  await gift.getByRole('button', { name: 'Forget' }).click()
+  await expect(gift).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Story', exact: true }).click()
+  await page.getByRole('button', { name: 'New quest…' }).click()
+  await page.getByLabel('Quest title').fill('Find the bell')
+  await page.getByLabel('Quest title').press('Enter')
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Find the bell')
+  await expect(page.getByLabel('Revealed')).not.toBeChecked()
+  await page.getByLabel('What the players know').fill('The bell is lost')
+  await page.screenshot({ path: 'test-results/story.png' })
+  // Switching sub-tab at once keeps the text.
+  await page.getByRole('button', { name: 'Live table', exact: true }).click()
+  await page.getByRole('button', { name: 'Story', exact: true }).click()
+  await expect(page.getByLabel('What the players know')).toHaveValue('The bell is lost')
+  // And closing the app straight after typing, with the box still focused.
+  await page.getByLabel('DM notes (never sent)').fill('It is in the well')
+  await app.close()
+  expect(existsSync(join(root, 'userdata', 'live', 'main.json'))).toBe(true)
+
+  const again = await relaunch(root)
+  await expect(again.page.getByLabel('What the players know')).toHaveValue('The bell is lost') // the DM reopens on Story
+  await expect(again.page.getByLabel('DM notes (never sent)')).toHaveValue('It is in the well')
+  await expect(again.page.getByLabel('Revealed')).not.toBeChecked()
+  await again.page.getByRole('button', { name: 'Live table', exact: true }).click()
+  await expect(again.page.getByRole('button', { name: 'Open the table' })).toBeVisible()
+  await expect(again.page.locator('.live-code')).toHaveCount(0)
+  await expect(again.page.locator('.live-stash li')).toContainText('Test lantern ×2')
+  await expect(again.page.locator('.live-coins')).toHaveText('7 gp')
+  await again.app.close()
 })

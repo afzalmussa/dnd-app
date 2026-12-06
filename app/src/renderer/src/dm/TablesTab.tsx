@@ -6,6 +6,7 @@ import type { DmPrep, RandomTable } from '../../../shared/rules/dmPrep'
 import { parseTable, rowFor } from '../../../shared/rules/randomTables'
 import { NameDialog } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
+import { useDraft } from './useDraft'
 
 type Change = (update: (p: DmPrep) => DmPrep) => Promise<void>
 
@@ -44,7 +45,8 @@ export function TablesTab({ prep, change, loaded }: { prep: DmPrep; change: Chan
 }
 
 function TableView({ table, onText, onRename, onDelete }: { table: RandomTable; onText: (text: string) => void; onRename: () => void; onDelete: () => void }) {
-  const [text, setText] = useState(table.text)
+  const box = useDraft(table.text, onText)
+  const text = box.value
   const [rolled, setRolled] = useState('')
   const [message, setMessage] = useState('')
   const { rows, die, problems } = useMemo(() => parseTable(text), [text])
@@ -52,29 +54,6 @@ function TableView({ table, onText, onRename, onDelete }: { table: RandomTable; 
   const hit = rolled ? rowFor(rows, n) : null
   const hitRow = useRef<HTMLTableRowElement>(null)
   useEffect(() => { setMessage(''); hitRow.current?.scrollIntoView({ block: 'nearest' }) }, [rolled])
-
-  // Saved when typing stops, and at once on leaving the box, the table, the screen or the app, so nothing typed is lost.
-  const pending = useRef<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  function flush() {
-    clearTimeout(timer.current)
-    if (pending.current === null) return
-    onText(pending.current)
-    pending.current = null
-  }
-  const latest = useRef(flush)
-  latest.current = flush
-  useEffect(() => {
-    const leave = () => latest.current()
-    window.addEventListener('beforeunload', leave)
-    return () => { window.removeEventListener('beforeunload', leave); leave() }
-  }, [])
-  function type(value: string) {
-    setText(value)
-    pending.current = value
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => latest.current(), 500)
-  }
 
   async function setWeather(weather: string) {
     try {
@@ -93,7 +72,7 @@ function TableView({ table, onText, onRename, onDelete }: { table: RandomTable; 
           <button className="small" onClick={onRename}>Rename…</button>
           <button className="small danger" onClick={onDelete}>Delete</button>
         </div>
-        <textarea aria-label="Table text" rows={20} value={text} onChange={(e) => type(e.target.value)} onBlur={flush}
+        <textarea aria-label="Table text" rows={20} {...box}
           placeholder={'One row per line:\n1-3 First result\n4 Second result\nor with no numbers at all'} />
       </div>
       <div className="table-rows">

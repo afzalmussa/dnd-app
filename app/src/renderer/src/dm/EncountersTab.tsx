@@ -15,12 +15,14 @@ import type { PartyMember } from '../../../shared/rules/party'
 import { NameDialog, NumberInput } from '../common/Inputs'
 import { campaignKey, useStoredState } from '../storedState'
 import { PreparedTab } from './PreparedTab'
+import { LiveTab } from './LiveTab'
 import { useDmPrep } from './prepStore'
 import { SceneEditor } from './SceneEditor'
 import { startScene } from './startScene'
+import { StoryTab } from './StoryTab'
 import { TablesTab } from './TablesTab'
 
-const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables' }
+const VIEWS = { fight: 'Fight', prepared: 'Prepared', tables: 'Tables', live: 'Live table', story: 'Story' }
 
 const SECTION_TITLES: Record<string, string> = { traits: 'Trait', actions: 'Action', bonusActions: 'Bonus action', reactions: 'Reaction', legendaryActions: 'Legendary' }
 const SECTION_ORDER = ['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions']
@@ -296,6 +298,8 @@ export function EncountersTab({ onShowWiki }: { onShowWiki: () => void }) {
         onDelete={(s) => { if (confirm(`Delete the saved fight "${s.name}"?`)) void change((p) => ({ ...p, encounters: p.encounters.filter((x) => x.id !== s.id) })) }} />}
       {sceneEdit !== false && <SceneEditor scene={sceneEdit} encounters={prep.encounters} onSave={saveScene} onClose={() => setSceneEdit(false)} />}
       {shown === 'tables' && <TablesTab prep={prep} change={change} loaded={loaded} />}
+      {shown === 'live' && <LiveTab />}
+      {shown === 'story' && <StoryTab prep={prep} change={change} loaded={loaded} />}
       {naming && <NameDialog title="Save fight" label="Fight name" onSave={save} onClose={() => setNaming(false)} />}
       {shown === 'fight' && <>
       <div className="encounters-bar">

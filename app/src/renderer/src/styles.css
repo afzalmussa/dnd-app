@@ -443,3 +443,13 @@ strong.low { color: #ff4d4d; }
 .context-menu hr { border: 0; border-top: 1px solid var(--line); margin: 0.25rem 0; }
 .menu-icon { width: 1.2rem; text-align: center; opacity: 0.8; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 119; }
+
+/* DM: Live table and Story. */
+.live-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); gap: 1rem; align-items: start; }
+.live-error { grid-column: 1 / -1; }
+.live-table .box { display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
+.live-code { font-family: Consolas, monospace; font-size: 1.6rem; letter-spacing: 0.08em; user-select: text; }
+.live-address { margin-right: 0.8rem; font-size: 1rem; user-select: text; }
+.gift-form { display: flex; flex-direction: column; gap: 0.5rem; align-items: start; }
+.story { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(18rem, 1fr); gap: 1rem; align-items: start; }
+.story-entry { display: flex; flex-direction: column; gap: 0.6rem; }
