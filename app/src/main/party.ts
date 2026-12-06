@@ -12,18 +12,26 @@ import { getSaveFolder, loadSettings } from './settings'
 
 export const CAMPAIGN_FILE = 'campaign.json'
 
-// Opens every character file in the DM folder for reading only. This function never writes there.
-export function listParty(): PartyMember[] {
+// Opens every character file in the DM folder for reading only. This never writes there.
+function dmSheets(): { fileName: string; result: ReturnType<typeof readCharacterFile> }[] {
   if (PLAYER_EDITION) return [] // the DM view is not in the players' build
   const folder = loadSettings().dmFolder
   if (!existsSync(folder)) return []
   return readdirSync(folder)
     .filter((name) => name.endsWith('.json') && name !== CAMPAIGN_FILE)
     .sort()
-    .map((fileName) => {
-      const result = readCharacterFile(join(folder, fileName))
-      return result.ok ? partyMember(fileName, result.character) : unreadableMember(fileName, result.error)
-    })
+    .map((fileName) => ({ fileName, result: readCharacterFile(join(folder, fileName)) }))
+}
+
+export function listParty(): PartyMember[] {
+  return dmSheets().map(({ fileName, result }) => (result.ok ? partyMember(fileName, result.character) : unreadableMember(fileName, result.error)))
+}
+
+// Character id to name, for the live table. The first file wins if two share an id.
+export function partyIndex(): Map<string, string> {
+  const index = new Map<string, string>()
+  for (const { result } of dmSheets()) if (result.ok && !index.has(result.character.id)) index.set(result.character.id, result.character.name)
+  return index
 }
 
 // Null when there is no file. Throws when there is one that cannot be read, perhaps half synced.

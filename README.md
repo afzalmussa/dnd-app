@@ -174,6 +174,12 @@ Secrets are only as private as the Drive folder: share each player's folder with
 
 **Random tables:** the **Tables** sub-tab keeps your own tables (the app ships none). **New table…**, then type or paste one row per line: `1-3 A pouch of buttons`, `01–05: Rusty key`, `00 Dragon egg` (00 is 100), or no numbers at all, and the rows are numbered 1, 2, 3. The die is worked out from the numbers (`d6`, `d100`, or `2–12` for a 2d6 table). Gaps, overlaps and lines missing a number are listed under the table. Roll your own dice and type the number in **Rolled**: that row is highlighted, or it says there is no row. **Set as weather** puts the highlighted row on the campaign weather. Text is saved as you type, with the rest of your prep.
 
+## Live table
+
+DMs Toolbox can host a live table on the local network; Heroes Toolbox joins it. It listens on port 47474 (the next free one up to 47483 if taken) on this PC's IPv4 addresses, and only answers computers on a private network (home or LAN addresses); anything else is cut off. The first time, Windows asks whether to let DMs Toolbox through the firewall: choose **Private networks** only. The app never changes firewall settings.
+
+**Join code:** 8 letters and digits, shown as `ABCD-EFGH` (dashes and case do not matter when typed), new each time the table opens. One computer that types 5 wrong codes within 10 minutes must wait 5 minutes. After 30 wrong codes in all, nobody can join until the DM makes a new code. A player joins as a character whose sheet is in the DM folder, and the name shown is the one on that sheet; each character can be at the table once, and at most 10 at a time. Web browsers cannot reach the table. Players only receive the party stash, the quests and NPCs marked revealed, the names of who is connected, and what the DM sends them.
+
 ## Players' edition
 
 `npm run dist:player` (in `app`) builds a version for your players with no bestiary, encounter screen, DM view or publishing, and without the Monster Manual and DMG data. The role is fixed to player. Output goes to `app/release-player`. The normal `npm run dist` build is the DM's.
