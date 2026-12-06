@@ -69,6 +69,23 @@ test('the DM sees the sound board and can search monsters', async () => {
   await app.close()
 })
 
+test("the DM sees an encounter's difficulty", async () => {
+  test.skip(!existsSync(join(process.cwd(), '..', 'data-pack', 'dmg', 'encounter-xp.json')), 'Needs data-pack/dmg/encounter-xp.json: run the DMG import (README).')
+  const ranger = { schemaVersion: 1, id: 'e2erated', name: 'Test Scout', manualValues: { classes: [{ name: 'Ranger', subclass: '', level: 3, hitDie: 10 }], maxHp: 25 } }
+  const { app, page } = await launch('dm', (r) => writeFileSync(join(r, 'characters', 'test-scout-e2erat.json'), JSON.stringify(ranger)))
+  await page.getByRole('button', { name: 'Encounters' }).click()
+  await expect(page.locator('tr.pc')).toContainText('Test Scout')
+  await expect(page.locator('.difficulty')).toHaveCount(0) // no enemies yet
+  await page.getByPlaceholder(/Add enemy/).fill('goblin')
+  await page.locator('.enemy-menu .link-row').first().click()
+  const rating = page.locator('.difficulty')
+  await expect(rating.locator('strong')).toHaveText(/^(below )?(Easy|Medium|Hard|Deadly)$/)
+  await expect(rating).toContainText('adjusted')
+  await expect(rating).toContainText('2014 DMG')
+  await page.screenshot({ path: 'test-results/difficulty.png' })
+  await app.close()
+})
+
 test('a session recap page is created in the wiki', async () => {
   const { app, page, root } = await launch('dm')
   await page.getByRole('button', { name: 'New session recap' }).click() // the DM starts in the wiki

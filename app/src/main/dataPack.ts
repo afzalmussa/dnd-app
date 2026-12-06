@@ -9,6 +9,7 @@ import type { BackgroundInfo, ConditionInfo, FeatInfo, InfusionInfo, ItemInfo, S
 import { parsePounds } from '../shared/rules/carrying'
 import { chargesInText } from '../shared/rules/charges'
 import { mergeEntries } from '../shared/rules/contentMerge'
+import { readEncounterXp, type EncounterXpTable } from '../shared/rules/difficulty'
 import type { MonsterStats } from '../shared/rules/encounter'
 import { toBackgroundInfo, toSpeciesInfo } from '../shared/rules/originData'
 import { PLAYER_EDITION } from './edition'
@@ -92,6 +93,17 @@ export function listBeasts(): MonsterStats[] {
 
 export function listConditions(): ConditionInfo[] {
   return readPackList(dataPackFolder(), 'phb24/conditions.json') as ConditionInfo[]
+}
+
+// The DMG's difficulty numbers. null when never imported or not trustworthy, and always in the players' build.
+export function getEncounterXp(): EncounterXpTable | null {
+  const folder = dataPackFolder()
+  if (PLAYER_EDITION || !folder) return null
+  try {
+    return readEncounterXp(JSON.parse(readFileSync(join(folder, 'dmg', 'encounter-xp.json'), 'utf-8')))
+  } catch {
+    return null
+  }
 }
 
 // Classes and subclasses with the fields the level-up wizard uses.

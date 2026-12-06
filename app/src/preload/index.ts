@@ -49,6 +49,7 @@ const api: AppApi = {
   getCampaign: () => ipcRenderer.invoke('getCampaign'),
   setCampaign: (campaign) => ipcRenderer.invoke('setCampaign', campaign),
   listParty: () => ipcRenderer.invoke('listParty'),
+  getEncounterXp: () => ipcRenderer.invoke('getEncounterXp'),
   listContent: (kind) => ipcRenderer.invoke('listContent', kind),
   saveContent: (kind, entry) => ipcRenderer.invoke('saveContent', kind, entry),
   deleteContent: (kind, id) => ipcRenderer.invoke('deleteContent', kind, id),

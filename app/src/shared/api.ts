@@ -256,6 +256,8 @@ export interface AppApi {
   setCampaign(campaign: Campaign): Promise<void>
   // Reads every character file in the DM folder. Never writes to it.
   listParty(): Promise<import('./rules/party').PartyMember[]>
+  // The DMG encounter XP table; null in the players' build, or when missing or invalid.
+  getEncounterXp(): Promise<import('./rules/difficulty').EncounterXpTable | null>
   // Book entries merged with your corrections and homebrew (each has `_origin`).
   listContent(kind: ContentKind): Promise<Record<string, any>[]>
   saveContent(kind: ContentKind, entry: Record<string, any>): Promise<void>

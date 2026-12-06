@@ -18,7 +18,7 @@ import {
   saveCharacter,
   writeCharacterFile
 } from './characterFiles'
-import { getClassData, listBackgrounds, listBeasts, listConditions, listFeats, listInfusions, listItems, listSpecies, listSpells, mergedContent } from './dataPack'
+import { getClassData, getEncounterXp, listBackgrounds, listBeasts, listConditions, listFeats, listInfusions, listItems, listSpecies, listSpells, mergedContent } from './dataPack'
 import { deleteUserEntry, saveUserEntry, type ContentKind } from './userContent'
 import { getCampaign, listParty, setCampaign } from './party'
 import { activeCampaignId, createCampaign, deleteCampaign, getSaveFolder, loadSettings, renameCampaign, saveSettings, switchCampaign } from './settings'
@@ -131,6 +131,7 @@ function registerHandlers(): void {
   ipcMain.handle('wikiFullPath', (_e, area, path) => wiki.fullPath(area, path))
   ipcMain.handle('wikiPages', (_e, area) => wiki.allPagesWithText(area))
   ipcMain.handle('listMonsters', () => mergedContent('monster'))
+  ipcMain.handle('getEncounterXp', () => getEncounterXp())
   ipcMain.handle('runBackup', () => runBackup())
   ipcMain.handle('musicPlay', (_e, url: string, volume: number) => playMusic(url, volume))
   ipcMain.handle('musicState', () => musicState())

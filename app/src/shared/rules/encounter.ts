@@ -1,8 +1,6 @@
 // Encounter tracking for the DM: combatants, initiative order, rounds, HP and XP.
 // Pure functions that return new state, so they are easy to test.
-//
-// Difficulty (easy / medium / hard / deadly) is not worked out here: the XP threshold tables are in
-// the Dungeon Master's Guide, and the one in the data pack is the 2014 book. The total XP is shown instead.
+// Difficulty is worked out in difficulty.ts.
 
 export interface MonsterStats {
   id: string

@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react'
 import { CONDITIONS } from '../../../shared/coreRules'
+import { rateEncounter, type EncounterXpTable } from '../../../shared/rules/difficulty'
 import {
   addMonsters, addPlayer, changeHp, emptyEncounter, nextTurn, removeCombatant, totalXp, turnOrder,
   type Combatant, type EncounterState, type MonsterStats
@@ -104,13 +105,30 @@ function EnemyPicker({ monsters, onPick }: { monsters: MonsterStats[]; onPick: (
   )
 }
 
+// The rating beside Total XP. It says what is missing instead of guessing.
+function Difficulty({ table, levels, missing, enemyXp }: { table: EncounterXpTable | null; levels: number[]; missing: string[]; enemyXp: number[] }) {
+  if (!enemyXp.some((xp) => xp > 0)) return null
+  if (!table) return <span className="muted small">Run the DMG import for difficulty (README)</span>
+  const r = rateEncounter(table, levels, enemyXp)
+  const at = r ? Math.max(0, r.thresholds.findIndex((t) => t.band === r.band)) : 0
+  return (
+    <span className="small difficulty">
+      {r ? <><strong>{r.band ?? `below ${table.bands[0]}`}</strong> · adjusted {r.adjusted.toLocaleString()} XP ({r.thresholds.slice(at, at + 2).map((t) => `${t.band} ${t.xp.toLocaleString()}`).join(', ')})</> : 'No difficulty: no party sheets'}
+      {missing.length > 0 && <span className="muted"> · not counted: {missing.map((n) => `${n} (no sheet)`).join(', ')}</span>}
+      {table.ruleset === '2014' && <span className="muted"> · 2014 DMG numbers (the 2024 DMG is not imported)</span>}
+    </span>
+  )
+}
+
 export function EncountersTab() {
   const [monsters, setMonsters] = useState<MonsterStats[]>([])
   const [party, setParty] = useState<PartyMember[]>([])
   const [state, setState] = useStoredState<EncounterState>(campaignKey('encounter'), emptyEncounter())
   const [amounts, setAmounts] = useState<Record<string, number | null>>({})
+  const [xpTable, setXpTable] = useState<EncounterXpTable | null>() // undefined while loading
 
   useEffect(() => { void window.api.listMonsters().then((l) => setMonsters(l as MonsterStats[])).catch(() => setMonsters([])) }, [])
+  useEffect(() => { void window.api.getEncounterXp().then(setXpTable).catch(() => setXpTable(null)) }, [])
   useEffect(() => {
     let stop = false
     const load = () => window.api.listParty().then((p) => { if (!stop) setParty(p.filter((x) => x.readable)) }).catch(() => undefined)
@@ -131,6 +149,7 @@ export function EncountersTab() {
 
   const order = turnOrder(state)
   const current = order[state.turn]
+  const players = state.combatants.filter((c) => c.player)
   const edit = (id: string, change: (c: Combatant) => Combatant) => setState({ ...state, combatants: state.combatants.map((c) => (c.id === id ? change(c) : c)) })
 
   function playerRow(c: Combatant, active: boolean) {
@@ -200,6 +219,8 @@ export function EncountersTab() {
         {current && <span className="small">Now: <strong>{current.name}</strong></span>}
         <EnemyPicker monsters={monsters} onPick={(m, n) => setState(addMonsters(state, m, n))} />
         <span className="small"><b>Total XP</b> {totalXp(state).toLocaleString()}</span>
+        {xpTable !== undefined && <Difficulty table={xpTable} levels={players.flatMap((c) => live.get(c.name)?.level ?? [])}
+          missing={players.filter((c) => !live.has(c.name)).map((c) => c.name)} enemyXp={state.combatants.filter((c) => !c.player).map((c) => c.xp)} />}
         <button className="small danger" onClick={() => { if (confirm('Remove all enemies and reset the round?')) setState({ ...emptyEncounter(), combatants: state.combatants.filter((c) => c.player).map((c) => ({ ...c, initiative: null })) }) }}>Clear enemies</button>
       </div>
       {monsters.length === 0 && <p className="warning small">No monsters found. Run the Monster Manual import (README).</p>}
